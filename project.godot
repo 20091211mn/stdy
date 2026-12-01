@@ -46,3 +46,4 @@ lights_and_shadows/positional_shadow/atlas_size=4096
 lights_and_shadows/positional_shadow/atlas_size.mobile=2048
 environment/defaults/default_clear_color=Color(0.02, 0.02, 0.025, 1)
 textures/canvas_textures/default_texture_filter=1
+textures/vram_compression/import_etc2_astc=true
