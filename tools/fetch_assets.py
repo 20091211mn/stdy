@@ -19,10 +19,16 @@ TEXTURES = {
 }
 MODELS = {
     "desk": ["office_desk", "desk", "table"],
-    "chair": ["office_chair", "chair"],
+    "chair": ["schoolchair_01", "wooden_chair"],
     "plant": ["potted_plant", "plant"],
     "box": ["cardboard_box", "box"],
-    "shelf": ["shelf", "bookshelf", "cabinet"],
+    "shelf": ["shelf_01", "wooden_bookshelf", "shelf"],
+    "trash": ["metal_trash_can"],
+    "micro": ["industrial_microscope"],
+    "chem": ["chemistry_set"],
+    "extinguisher": ["korean_fire_extinguisher_01"],
+    "cart": ["industrial_storage_cart"],
+    "notepads": ["office_notepads"],
     "lamp": ["desk_lamp", "lamp"],
 }
 

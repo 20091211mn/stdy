@@ -918,8 +918,13 @@ func _build_decor() -> void:
 	Build.label3d(self, "تلميحات", Vector3(-0.9, 1.62, 3.955), 60, Color(0.2, 0.25, 0.3), Vector3(0, 180, 0))
 	Build.interact_body(self, "scratch", Vector3(0.95, 0.65, 0.15), Vector3(-0.9, 1.5, 3.93))
 
-	# سلة مهملات
-	Build.cyl(self, 0.16, 0.42, Vector3(-0.6, 0.21, 3.6), dark, Vector3.ZERO, true)
+	# سلة مهملات ومعدات مختبر
+	if not Build.model(self, "trash", Vector3(-0.6, 0, 3.6), 0.0, Vector3(0.4, 0.55, 0.4), true):
+		Build.cyl(self, 0.16, 0.42, Vector3(-0.6, 0.21, 3.6), dark, Vector3.ZERO, true)
+	Build.model(self, "micro", Vector3(-3.95, 0.78, 3.35), 200.0, Vector3(0.25, 0.4, 0.25))
+	Build.model(self, "chem", Vector3(4.4, 0.78, 3.4), 170.0, Vector3(0.5, 0.35, 0.35))
+	Build.model(self, "extinguisher", Vector3(5.6, 0, 2.3), 0.0, Vector3(0.25, 0.6, 0.25), true)
+	Build.model(self, "cart", Vector3(5.1, 0, -3.4), 90.0, Vector3(0.9, 0.9, 0.5), true)
 	_cardboard(Vector3(1.0, 0.18, 3.55), Vector3(0.5, 0.36, 0.4))
 	_cardboard(Vector3(1.05, 0.48, 3.55), Vector3(0.36, 0.24, 0.3))
 
@@ -935,6 +940,8 @@ func _desk(p: Vector3, wood: Material, metal: Material) -> void:
 
 
 func _chair(p: Vector3, yaw: float, mat: Material) -> void:
+	if Build.model(self, "chair", p, yaw, Vector3(0.55, 0.95, 0.55), true):
+		return
 	var r := _wall_root(p, yaw)
 	Build.box(r, Vector3(0.44, 0.04, 0.42), Vector3(0, 0.46, 0), mat)
 	Build.box(r, Vector3(0.44, 0.42, 0.03), Vector3(0, 0.7, 0.2), mat, false, Vector3(-8, 0, 0))
