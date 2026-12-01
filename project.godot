@@ -9,7 +9,7 @@ config/name="SHARED MIND"
 config/description="لعبة ألغاز تعاونية لـ 2-4 لاعبين"
 run/main_scene="res://scenes/main_menu.tscn"
 config/features=PackedStringArray("4.7", "Forward Plus")
-config/icon="res://icon.svg"
+config/icon="res://icon.png"
 boot_splash/bg_color=Color(0, 0, 0, 1)
 boot_splash/show_image=false
 

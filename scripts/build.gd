@@ -307,3 +307,70 @@ static func label3d(parent: Node3D, text: String, pos: Vector3, size := 48, colo
 	l.rotation_degrees = rot_deg
 	parent.add_child(l)
 	return l
+
+
+static func has_model(slot: String) -> bool:
+	return ResourceLoader.exists("res://assets/ph/models/%s/%s.gltf" % [slot, slot])
+
+
+static func _mesh_aabb(n: Node, root: Node3D) -> AABB:
+	var out := AABB()
+	var first := true
+	var stack: Array = [n]
+	while stack.size() > 0:
+		var cur: Node = stack.pop_back()
+		for c in cur.get_children():
+			stack.append(c)
+		var mi := cur as MeshInstance3D
+		if mi and mi.mesh:
+			var local: Transform3D = root.global_transform.affine_inverse() * mi.global_transform
+			var bb: AABB = local * mi.mesh.get_aabb()
+			out = bb if first else out.merge(bb)
+			first = false
+	return out
+
+
+## يضع نموذج Poly Haven داخل حدود معيّنة (يُكبَّر/يُصغَّر ليلائمها) وقدماه على الأرض.
+## يعيد null إن لم يتوفر النموذج، فيُستخدم البديل المبني بالكود.
+static func model(parent: Node3D, slot: String, pos: Vector3, yaw_deg: float, bounds: Vector3,
+		solid := false) -> Node3D:
+	if not has_model(slot):
+		return null
+	var scene := load("res://assets/ph/models/%s/%s.gltf" % [slot, slot]) as PackedScene
+	if scene == null:
+		return null
+	var wrap := Node3D.new()
+	wrap.position = pos
+	wrap.rotation_degrees.y = yaw_deg
+	parent.add_child(wrap)
+	var inst := scene.instantiate() as Node3D
+	if inst == null:
+		wrap.queue_free()
+		return null
+	wrap.add_child(inst)
+	var bb := _mesh_aabb(inst, wrap)
+	if bb.size.y < 0.001:
+		wrap.queue_free()
+		return null
+	var swap := false
+	var s1 := minf(minf(bounds.x / maxf(bb.size.x, 0.001), bounds.y / bb.size.y), bounds.z / maxf(bb.size.z, 0.001))
+	var s2 := minf(minf(bounds.x / maxf(bb.size.z, 0.001), bounds.y / bb.size.y), bounds.z / maxf(bb.size.x, 0.001))
+	if s2 > s1 * 1.15:
+		swap = true
+	var s := s2 if swap else s1
+	if swap:
+		inst.rotation_degrees.y = 90.0
+		bb = _mesh_aabb(inst, wrap)
+	inst.scale = Vector3.ONE * s
+	var c := bb.get_center() * s
+	inst.position = Vector3(-c.x, -bb.position.y * s, -c.z)
+	if solid:
+		var body := StaticBody3D.new()
+		var cs := CollisionShape3D.new()
+		var sh := BoxShape3D.new()
+		sh.size = bb.size * s
+		cs.shape = sh
+		cs.position = Vector3(0, bb.size.y * s / 2.0, 0)
+		body.add_child(cs)
+		wrap.add_child(body)
+	return wrap

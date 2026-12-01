@@ -830,9 +830,10 @@ func _build_decor() -> void:
 	_desk(Vector3(-4.5, 0, 3.25), wood, metal)
 	_chair(Vector3(-4.4, 0, 2.5), 180.0, dark)
 	var lamp_base := Vector3(-5.0, 0.78, 3.45)
-	Build.cyl(self, 0.07, 0.02, lamp_base, dark)
-	Build.cyl(self, 0.01, 0.4, lamp_base + Vector3(0.05, 0.2, -0.03), dark, Vector3(15, 0, -10))
-	Build.cyl(self, 0.06, 0.1, lamp_base + Vector3(0.15, 0.4, -0.1), dark, Vector3(40, 30, 0))
+	if not Build.model(self, "lamp", lamp_base, 20.0, Vector3(0.4, 0.5, 0.4)):
+		Build.cyl(self, 0.07, 0.02, lamp_base, dark)
+		Build.cyl(self, 0.01, 0.4, lamp_base + Vector3(0.05, 0.2, -0.03), dark, Vector3(15, 0, -10))
+		Build.cyl(self, 0.06, 0.1, lamp_base + Vector3(0.15, 0.4, -0.1), dark, Vector3(40, 30, 0))
 	_desk_bulb = Build.emissive(Color(1, 0.85, 0.6), 4.0)
 	Build.sphere(self, 0.025, lamp_base + Vector3(0.17, 0.36, -0.13), _desk_bulb)
 	_desk_lamp = SpotLight3D.new()
@@ -924,6 +925,8 @@ func _build_decor() -> void:
 
 
 func _desk(p: Vector3, wood: Material, metal: Material) -> void:
+	if Build.model(self, "desk", p, 0.0, Vector3(1.5, 0.78, 0.8), true):
+		return
 	Build.box(self, Vector3(1.4, 0.04, 0.7), p + Vector3(0, 0.76, 0), wood)
 	for x in [-0.66, 0.66]:
 		for z in [-0.31, 0.31]:
@@ -941,6 +944,8 @@ func _chair(p: Vector3, yaw: float, mat: Material) -> void:
 
 
 func _bookshelf(p: Vector3, yaw: float) -> void:
+	if Build.model(self, "shelf", p + Vector3(0, 0, 0.1), yaw, Vector3(1.3, 1.95, 0.5), true):
+		return
 	var r := _wall_root(p, yaw)
 	var wood := Build.mat("wood")
 	Build.box(r, Vector3(1.2, 1.9, 0.36), Vector3(0, 0.95, 0), wood, true).visible = false
@@ -969,6 +974,8 @@ func _bookshelf(p: Vector3, yaw: float) -> void:
 
 
 func _plant(p: Vector3) -> void:
+	if Build.model(self, "plant", p, randf() * 360.0, Vector3(0.5, 1.0, 0.5), true):
+		return
 	var pot := StandardMaterial3D.new()
 	pot.albedo_color = Color(0.72, 0.4, 0.25)
 	pot.roughness = 0.8
@@ -986,6 +993,8 @@ func _plant(p: Vector3) -> void:
 
 
 func _cardboard(p: Vector3, size: Vector3) -> void:
+	if Build.model(self, "box", p - Vector3(0, size.y / 2.0, 0), randf_range(-15, 15), size, true):
+		return
 	var m := StandardMaterial3D.new()
 	m.albedo_color = Color(0.55, 0.42, 0.28).darkened(randf() * 0.15)
 	m.roughness = 0.95

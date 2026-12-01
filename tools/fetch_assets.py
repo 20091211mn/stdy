@@ -44,7 +44,7 @@ def pick(assets, prefs, used):
     keys = sorted(assets.keys())
     for p in prefs:
         for k in keys:
-            if p in k and k not in used:
+            if p in k.lower() and k not in used and "rocking" not in k.lower():
                 return k
     return None
 
@@ -91,6 +91,8 @@ def main():
     except Exception as e:
         models = {}
         print("models list failed:", e)
+    print("ALL MODELS:", " ".join(sorted(models.keys())))
+    print("ALL TEXTURES:", " ".join(sorted(tex.keys())))
     used = set()
     for slot, prefs in MODELS.items():
         try:
