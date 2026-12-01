@@ -1,0 +1,283 @@
+extends RefCounted
+## أدوات بناء المشهد: مواد PBR بقوام مولّد برمجياً + أشكال هندسية + رموز الألغاز.
+
+static var _cache := {}
+
+## الرموز الستة للوحة المفاتيح (مضلعات في المجال [-1, 1])
+static func symbol_points(i: int) -> PackedVector2Array:
+	var p := PackedVector2Array()
+	match i:
+		0: # مثلث
+			p = PackedVector2Array([Vector2(0, -1), Vector2(0.95, 0.75), Vector2(-0.95, 0.75)])
+		1: # مربع
+			p = PackedVector2Array([Vector2(-0.8, -0.8), Vector2(0.8, -0.8), Vector2(0.8, 0.8), Vector2(-0.8, 0.8)])
+		2: # دائرة
+			for k in 28:
+				var a := TAU * k / 28.0
+				p.append(Vector2(cos(a), sin(a)) * 0.9)
+		3: # معيّن
+			p = PackedVector2Array([Vector2(0, -1), Vector2(0.7, 0), Vector2(0, 1), Vector2(-0.7, 0)])
+		4: # صليب
+			var a := 0.3
+			p = PackedVector2Array([Vector2(-a, -1), Vector2(a, -1), Vector2(a, -a), Vector2(1, -a), Vector2(1, a),
+				Vector2(a, a), Vector2(a, 1), Vector2(-a, 1), Vector2(-a, a), Vector2(-1, a), Vector2(-1, -a), Vector2(-a, -a)])
+		5: # نجمة
+			for k in 10:
+				var ang := -PI / 2.0 + TAU * k / 10.0
+				var r := 1.0 if k % 2 == 0 else 0.42
+				p.append(Vector2(cos(ang), sin(ang)) * r)
+	return p
+
+
+## شبكة مسطحة من مضلع (الوجه نحو +Z)
+static func poly_mesh(points: PackedVector2Array, scale: float) -> ArrayMesh:
+	var idx := Geometry2D.triangulate_polygon(points)
+	var verts := PackedVector3Array()
+	var normals := PackedVector3Array()
+	for i in range(0, idx.size(), 3):
+		# عكس الترتيب ليكون الوجه الأمامي نحو +Z
+		for j in [0, 2, 1]:
+			var v := points[idx[i + j]]
+			verts.append(Vector3(v.x * scale, -v.y * scale, 0))
+			normals.append(Vector3(0, 0, 1))
+	var arr := []
+	arr.resize(Mesh.ARRAY_MAX)
+	arr[Mesh.ARRAY_VERTEX] = verts
+	arr[Mesh.ARRAY_NORMAL] = normals
+	var m := ArrayMesh.new()
+	m.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr)
+	return m
+
+
+# ------------------------------------------------------------ القوام والمواد
+
+static func _noise_tex(sd: int, freq: float, colors: Array, offsets: Array, normal := false,
+		bump := 1.0, octaves := 5) -> NoiseTexture2D:
+	var n := FastNoiseLite.new()
+	n.seed = sd
+	n.frequency = freq
+	n.fractal_octaves = octaves
+	var t := NoiseTexture2D.new()
+	t.width = 512
+	t.height = 512
+	t.seamless = true
+	t.noise = n
+	if normal:
+		t.as_normal_map = true
+		t.bump_strength = bump
+	elif colors.size() > 0:
+		var g := Gradient.new()
+		g.offsets = PackedFloat32Array(offsets)
+		g.colors = PackedColorArray(colors)
+		t.color_ramp = g
+	return t
+
+
+static func mat(key: String) -> StandardMaterial3D:
+	if _cache.has(key):
+		return _cache[key]
+	var m := StandardMaterial3D.new()
+	match key:
+		"concrete":
+			m.albedo_texture = _noise_tex(3, 0.02, [Color(0.36, 0.36, 0.35), Color(0.52, 0.51, 0.49), Color(0.6, 0.59, 0.57)], [0.0, 0.55, 1.0])
+			m.normal_enabled = true
+			m.normal_texture = _noise_tex(4, 0.06, [], [], true, 3.0)
+			m.roughness = 0.92
+			m.uv1_scale = Vector3(0.5, 0.5, 0.5)
+			m.uv1_triplanar = true
+		"paint_wall":
+			m.albedo_texture = _noise_tex(5, 0.008, [Color(0.55, 0.58, 0.55), Color(0.66, 0.69, 0.65), Color(0.7, 0.72, 0.68)], [0.0, 0.6, 1.0], false, 1.0, 3)
+			m.normal_enabled = true
+			m.normal_texture = _noise_tex(6, 0.12, [], [], true, 1.2)
+			m.normal_scale = 0.4
+			m.roughness = 0.8
+			m.uv1_scale = Vector3(0.35, 0.35, 0.35)
+			m.uv1_triplanar = true
+		"tiles":
+			m.albedo_texture = _tile_texture()
+			m.normal_enabled = true
+			m.normal_texture = _noise_tex(7, 0.05, [], [], true, 1.5)
+			m.normal_scale = 0.5
+			m.roughness_texture = _noise_tex(8, 0.03, [Color(0.25, 0.25, 0.25), Color(0.6, 0.6, 0.6)], [0.0, 1.0])
+			m.uv1_scale = Vector3(0.5, 0.5, 0.5)
+			m.uv1_triplanar = true
+		"ceiling":
+			m.albedo_color = Color(0.72, 0.71, 0.68)
+			m.normal_enabled = true
+			m.normal_texture = _noise_tex(9, 0.2, [], [], true, 2.0)
+			m.roughness = 0.95
+			m.uv1_triplanar = true
+		"wood":
+			m.albedo_texture = _noise_tex(10, 0.03, [Color(0.25, 0.14, 0.07), Color(0.4, 0.24, 0.12), Color(0.33, 0.19, 0.09)], [0.0, 0.5, 1.0])
+			m.normal_enabled = true
+			m.normal_texture = _noise_tex(11, 0.05, [], [], true, 1.0)
+			m.roughness = 0.6
+			m.uv1_scale = Vector3(2.0, 0.25, 2.0)
+			m.uv1_triplanar = true
+		"metal":
+			m.albedo_color = Color(0.55, 0.56, 0.57)
+			m.metallic = 0.9
+			m.roughness_texture = _noise_tex(12, 0.04, [Color(0.25, 0.25, 0.25), Color(0.55, 0.55, 0.55)], [0.0, 1.0])
+			m.uv1_triplanar = true
+		"metal_dark":
+			m.albedo_color = Color(0.18, 0.19, 0.2)
+			m.metallic = 0.8
+			m.roughness = 0.45
+		"metal_green":
+			m.albedo_color = Color(0.23, 0.32, 0.27)
+			m.metallic = 0.5
+			m.roughness_texture = _noise_tex(13, 0.05, [Color(0.35, 0.35, 0.35), Color(0.7, 0.7, 0.7)], [0.0, 1.0])
+			m.uv1_triplanar = true
+		"glass":
+			m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+			m.albedo_color = Color(0.75, 0.85, 0.85, 0.16)
+			m.metallic = 0.6
+			m.roughness = 0.04
+			m.specular_mode = BaseMaterial3D.SPECULAR_SCHLICK_GGX
+			m.cull_mode = BaseMaterial3D.CULL_DISABLED
+		"paper":
+			m.albedo_color = Color(0.86, 0.84, 0.76)
+			m.roughness = 0.9
+		"ink":
+			m.albedo_color = Color(0.08, 0.07, 0.1)
+			m.roughness = 0.6
+		"rubber":
+			m.albedo_color = Color(0.06, 0.06, 0.06)
+			m.roughness = 0.85
+		"red_plastic":
+			m.albedo_color = Color(0.6, 0.06, 0.04)
+			m.roughness = 0.35
+		"mattress":
+			m.albedo_color = Color(0.5, 0.55, 0.6)
+			m.normal_enabled = true
+			m.normal_texture = _noise_tex(14, 0.3, [], [], true, 1.0)
+			m.roughness = 1.0
+			m.uv1_triplanar = true
+		_:
+			m.albedo_color = Color.MAGENTA
+	_cache[key] = m
+	return m
+
+
+static func emissive(color: Color, energy: float) -> StandardMaterial3D:
+	var m := StandardMaterial3D.new()
+	m.albedo_color = color
+	m.emission_enabled = true
+	m.emission = color
+	m.emission_energy_multiplier = energy
+	return m
+
+
+static func _tile_texture() -> ImageTexture:
+	var size := 512
+	var tiles := 4
+	var img := Image.create(size, size, false, Image.FORMAT_RGB8)
+	img.fill(Color(0.22, 0.21, 0.2)) # الجص بين البلاط
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 42
+	var step := size / tiles
+	for ty in tiles:
+		for tx in tiles:
+			var v := rng.randf_range(-0.04, 0.04)
+			var c := Color(0.62 + v, 0.6 + v, 0.55 + v)
+			img.fill_rect(Rect2i(tx * step + 3, ty * step + 3, step - 6, step - 6), c)
+			# بقع واتساخ خفيفة
+			for k in 6:
+				var r := rng.randi_range(6, 22)
+				var px := tx * step + rng.randi_range(8, step - 30)
+				var py := ty * step + rng.randi_range(8, step - 30)
+				img.fill_rect(Rect2i(px, py, r, r), c.darkened(rng.randf_range(0.03, 0.08)))
+	img.generate_mipmaps()
+	return ImageTexture.create_from_image(img)
+
+
+# ------------------------------------------------------------ أشكال
+
+static func box(parent: Node3D, size: Vector3, pos: Vector3, material: Material, collide := true,
+		rot_deg := Vector3.ZERO) -> MeshInstance3D:
+	var mi := MeshInstance3D.new()
+	var bm := BoxMesh.new()
+	bm.size = size
+	mi.mesh = bm
+	mi.material_override = material
+	mi.position = pos
+	mi.rotation_degrees = rot_deg
+	parent.add_child(mi)
+	if collide:
+		var body := StaticBody3D.new()
+		var cs := CollisionShape3D.new()
+		var sh := BoxShape3D.new()
+		sh.size = size
+		cs.shape = sh
+		body.add_child(cs)
+		mi.add_child(body)
+	return mi
+
+
+static func cyl(parent: Node3D, radius: float, height: float, pos: Vector3, material: Material,
+		rot_deg := Vector3.ZERO, collide := false, sides := 20) -> MeshInstance3D:
+	var mi := MeshInstance3D.new()
+	var cm := CylinderMesh.new()
+	cm.top_radius = radius
+	cm.bottom_radius = radius
+	cm.height = height
+	cm.radial_segments = sides
+	mi.mesh = cm
+	mi.material_override = material
+	mi.position = pos
+	mi.rotation_degrees = rot_deg
+	parent.add_child(mi)
+	if collide:
+		var body := StaticBody3D.new()
+		var cs := CollisionShape3D.new()
+		var sh := CylinderShape3D.new()
+		sh.radius = radius
+		sh.height = height
+		cs.shape = sh
+		body.add_child(cs)
+		mi.add_child(body)
+	return mi
+
+
+static func sphere(parent: Node3D, radius: float, pos: Vector3, material: Material) -> MeshInstance3D:
+	var mi := MeshInstance3D.new()
+	var sm := SphereMesh.new()
+	sm.radius = radius
+	sm.height = radius * 2.0
+	sm.radial_segments = 16
+	sm.rings = 8
+	mi.mesh = sm
+	mi.material_override = material
+	mi.position = pos
+	parent.add_child(mi)
+	return mi
+
+
+## جسم تفاعلي (للأشياء التي يمكن الضغط عليها)
+static func interact_body(parent: Node3D, iid: String, size: Vector3, pos: Vector3) -> StaticBody3D:
+	var body := StaticBody3D.new()
+	body.position = pos
+	body.set_meta("iid", iid)
+	body.collision_layer = 1 | 2
+	var cs := CollisionShape3D.new()
+	var sh := BoxShape3D.new()
+	sh.size = size
+	cs.shape = sh
+	body.add_child(cs)
+	parent.add_child(body)
+	return body
+
+
+static func label3d(parent: Node3D, text: String, pos: Vector3, size := 48, color := Color.WHITE,
+		rot_deg := Vector3.ZERO) -> Label3D:
+	var l := Label3D.new()
+	l.text = text
+	l.font = App.font
+	l.font_size = size
+	l.pixel_size = 0.002
+	l.modulate = color
+	l.outline_size = 0
+	l.position = pos
+	l.rotation_degrees = rot_deg
+	parent.add_child(l)
+	return l

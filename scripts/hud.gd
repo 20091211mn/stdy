@@ -1,0 +1,315 @@
+extends CanvasLayer
+## واجهة اللعب: التلميحات، رسائل المراقب، الأوراق، الإيقاف المؤقت، ونهاية الغرفة.
+
+const Build := preload("res://scripts/build.gd")
+const TouchScript := preload("res://scripts/touch_controls.gd")
+
+var player
+var touch
+
+var _root: Control
+var _prompt: Label
+var _objective: Label
+var _intercom: PanelContainer
+var _intercom_label: Label
+var _intercom_time := 0.0
+var _held: Label
+var _overlay: Control
+var _overlay_box: VBoxContainer
+var _pause: Control
+var _crosshair: Control
+
+
+class SymbolStrip extends Control:
+	const B := preload("res://scripts/build.gd")
+	var code: Array = []
+	func _draw() -> void:
+		var n := code.size()
+		if n == 0:
+			return
+		var w := size.x / n
+		var ink := Color(0.1, 0.08, 0.12)
+		for i in n:
+			var c := Vector2(w * (i + 0.5), size.y / 2.0)
+			var pts := B.symbol_points(int(code[i]))
+			var out := PackedVector2Array()
+			for p in pts:
+				out.append(c + p * minf(w, size.y) * 0.32)
+			draw_colored_polygon(out, ink)
+			# رقم الترتيب تحت كل رمز
+			draw_string(ThemeDB.fallback_font, c + Vector2(-6, size.y * 0.46), str(i + 1),
+				HORIZONTAL_ALIGNMENT_LEFT, -1, 22, Color(0.35, 0.1, 0.1))
+
+
+func _ready() -> void:
+	layer = 10
+	_root = Control.new()
+	_root.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_root.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_root.layout_direction = Control.LAYOUT_DIRECTION_RTL
+	add_child(_root)
+
+	if DisplayServer.is_touchscreen_available():
+		touch = TouchScript.new()
+		_root.add_child(touch)
+
+	_crosshair = Control.new()
+	_crosshair.set_anchors_preset(Control.PRESET_CENTER)
+	_crosshair.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_crosshair.draw.connect(func() -> void:
+		_crosshair.draw_circle(Vector2.ZERO, 3.0, Color(1, 1, 1, 0.7))
+		_crosshair.draw_arc(Vector2.ZERO, 5.0, 0, TAU, 20, Color(0, 0, 0, 0.4), 1.5))
+	_root.add_child(_crosshair)
+
+	_prompt = _mk_label(30, Color(1, 0.93, 0.8))
+	_prompt.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM)
+	_prompt.offset_top = -330
+	_prompt.offset_bottom = -270
+	_prompt.offset_left = -400
+	_prompt.offset_right = 400
+	_prompt.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_prompt.add_theme_constant_override("outline_size", 8)
+	_prompt.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.8))
+
+	_objective = _mk_label(22, Color(0.85, 0.85, 0.8))
+	_objective.set_anchors_and_offsets_preset(Control.PRESET_TOP_WIDE)
+	_objective.offset_top = 18
+	_objective.offset_bottom = 60
+	_objective.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_objective.add_theme_constant_override("outline_size", 6)
+	_objective.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.8))
+
+	_held = _mk_label(22, Color(0.7, 0.9, 1.0))
+	_held.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_LEFT)
+	_held.offset_left = 30
+	_held.offset_right = 500
+	_held.offset_top = -340
+	_held.offset_bottom = -300
+	_held.layout_direction = Control.LAYOUT_DIRECTION_LTR
+
+	_intercom = PanelContainer.new()
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = Color(0.05, 0.02, 0.02, 0.78)
+	sb.border_color = Color(0.7, 0.12, 0.08)
+	sb.border_width_right = 5
+	sb.set_content_margin_all(16)
+	sb.set_corner_radius_all(6)
+	_intercom.add_theme_stylebox_override("panel", sb)
+	_intercom.set_anchors_and_offsets_preset(Control.PRESET_CENTER_TOP)
+	_intercom.offset_top = 70
+	_intercom.offset_left = -420
+	_intercom.offset_right = 420
+	_intercom.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_intercom.modulate.a = 0.0
+	_intercom_label = Label.new()
+	_intercom_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_intercom_label.add_theme_font_size_override("font_size", 24)
+	_intercom_label.add_theme_color_override("font_color", Color(1, 0.86, 0.82))
+	_intercom.add_child(_intercom_label)
+	_root.add_child(_intercom)
+
+	var pause_btn := Button.new()
+	pause_btn.text = "  II  "
+	pause_btn.set_anchors_and_offsets_preset(Control.PRESET_TOP_LEFT)
+	pause_btn.offset_left = 20
+	pause_btn.offset_top = 16
+	pause_btn.offset_right = 100
+	pause_btn.offset_bottom = 80
+	pause_btn.focus_mode = Control.FOCUS_NONE
+	pause_btn.pressed.connect(toggle_pause)
+	_root.add_child(pause_btn)
+
+	_overlay = _mk_dim()
+	_pause = _mk_dim()
+	var pbox := _center_box(_pause, Color(0.1, 0.1, 0.11, 0.95))
+	var pt := Label.new()
+	pt.text = "إيقاف مؤقت"
+	pt.add_theme_font_size_override("font_size", 34)
+	pt.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	pbox.add_child(pt)
+	pbox.add_child(_mk_button("متابعة", toggle_pause))
+	pbox.add_child(_mk_button("مغادرة إلى القائمة", func() -> void:
+		Net.leave()
+		get_tree().change_scene_to_file("res://scenes/main_menu.tscn")))
+	var tip := Label.new()
+	tip.text = "الكمبيوتر: WASD للحركة، الفأرة للنظر، E للتفاعل، Shift للجري"
+	tip.add_theme_font_size_override("font_size", 16)
+	tip.add_theme_color_override("font_color", Color(0.6, 0.6, 0.6))
+	tip.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	pbox.add_child(tip)
+
+
+func _mk_label(size: int, color: Color) -> Label:
+	var l := Label.new()
+	l.add_theme_font_size_override("font_size", size)
+	l.add_theme_color_override("font_color", color)
+	l.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_root.add_child(l)
+	return l
+
+
+func _mk_dim() -> Control:
+	var c := ColorRect.new()
+	c.color = Color(0, 0, 0, 0.6)
+	c.set_anchors_preset(Control.PRESET_FULL_RECT)
+	c.visible = false
+	_root.add_child(c)
+	return c
+
+
+func _center_box(parent: Control, bg: Color) -> VBoxContainer:
+	var cc := CenterContainer.new()
+	cc.set_anchors_preset(Control.PRESET_FULL_RECT)
+	parent.add_child(cc)
+	var panel := PanelContainer.new()
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = bg
+	sb.set_content_margin_all(28)
+	sb.set_corner_radius_all(4)
+	sb.shadow_size = 18
+	sb.shadow_color = Color(0, 0, 0, 0.5)
+	panel.add_theme_stylebox_override("panel", sb)
+	cc.add_child(panel)
+	var box := VBoxContainer.new()
+	box.custom_minimum_size = Vector2(560, 0)
+	box.add_theme_constant_override("separation", 16)
+	panel.add_child(box)
+	return box
+
+
+func _mk_button(text: String, cb: Callable) -> Button:
+	var b := Button.new()
+	b.text = text
+	b.custom_minimum_size = Vector2(0, 62)
+	b.focus_mode = Control.FOCUS_NONE
+	b.pressed.connect(func() -> void:
+		App.sfx("click")
+		cb.call())
+	return b
+
+
+# ------------------------------------------------------------ واجهة عامة
+
+func show_prompt(text: String) -> void:
+	_prompt.text = text
+
+
+func set_objective(text: String) -> void:
+	_objective.text = text
+
+
+func set_held(text: String) -> void:
+	_held.text = text
+
+
+func say(text: String) -> void:
+	_intercom_label.text = text
+	_intercom_time = 4.0 + text.length() * 0.06
+	App.sfx("alarm", -12.0)
+
+
+func _process(delta: float) -> void:
+	if _intercom_time > 0.0:
+		_intercom_time -= delta
+		_intercom.modulate.a = lerpf(_intercom.modulate.a, 1.0, delta * 6.0)
+	else:
+		_intercom.modulate.a = lerpf(_intercom.modulate.a, 0.0, delta * 3.0)
+
+
+func is_blocking() -> bool:
+	return _overlay.visible or _pause.visible
+
+
+func _set_blocking(on: bool) -> void:
+	if player:
+		player.input_locked = on
+		player.touch_move = Vector2.ZERO
+	if touch:
+		touch.enabled = not on
+		touch.release_all()
+	if not DisplayServer.is_touchscreen_available():
+		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE if on else Input.MOUSE_MODE_CAPTURED
+	_crosshair.visible = not on
+
+
+func toggle_pause() -> void:
+	_pause.visible = not _pause.visible
+	_set_blocking(is_blocking())
+
+
+func _unhandled_input(event: InputEvent) -> void:
+	if event.is_action_pressed("pause"):
+		if _overlay.visible:
+			close_overlay()
+		else:
+			toggle_pause()
+
+
+func _open_overlay(paper: bool) -> VBoxContainer:
+	for c in _overlay.get_children():
+		c.queue_free()
+	var bg := Color(0.86, 0.83, 0.74) if paper else Color(0.09, 0.09, 0.1, 0.96)
+	_overlay_box = _center_box(_overlay, bg)
+	_overlay.visible = true
+	_set_blocking(true)
+	return _overlay_box
+
+
+func close_overlay() -> void:
+	_overlay.visible = false
+	_set_blocking(is_blocking())
+
+
+func show_note_symbols(code: Array, scribble: String) -> void:
+	App.sfx("paper")
+	var box := _open_overlay(true)
+	var t := Label.new()
+	t.text = scribble
+	t.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	t.add_theme_color_override("font_color", Color(0.2, 0.15, 0.2))
+	t.add_theme_font_size_override("font_size", 24)
+	box.add_child(t)
+	var strip := SymbolStrip.new()
+	strip.code = code
+	strip.custom_minimum_size = Vector2(540, 150)
+	strip.layout_direction = Control.LAYOUT_DIRECTION_LTR
+	box.add_child(strip)
+	box.add_child(_mk_button("إغلاق", close_overlay))
+
+
+func show_text(title: String, body: String, paper := true) -> void:
+	App.sfx("paper")
+	var box := _open_overlay(paper)
+	var col := Color(0.15, 0.12, 0.15) if paper else Color(0.9, 0.88, 0.84)
+	var t := Label.new()
+	t.text = title
+	t.add_theme_font_size_override("font_size", 30)
+	t.add_theme_color_override("font_color", col)
+	box.add_child(t)
+	var b := Label.new()
+	b.text = body
+	b.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	b.add_theme_font_size_override("font_size", 22)
+	b.add_theme_color_override("font_color", col)
+	box.add_child(b)
+	box.add_child(_mk_button("إغلاق", close_overlay))
+
+
+func show_end(title: String, body: String) -> void:
+	App.sfx("win")
+	var box := _open_overlay(false)
+	var t := Label.new()
+	t.text = title
+	t.add_theme_font_size_override("font_size", 40)
+	t.add_theme_color_override("font_color", Color(0.6, 1.0, 0.7))
+	t.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	box.add_child(t)
+	var b := Label.new()
+	b.text = body
+	b.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	b.add_theme_font_size_override("font_size", 22)
+	box.add_child(b)
+	box.add_child(_mk_button("العودة إلى القائمة", func() -> void:
+		Net.leave()
+		get_tree().change_scene_to_file("res://scenes/main_menu.tscn")))
