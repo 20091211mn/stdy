@@ -71,6 +71,10 @@ jobs:
           mkdir -p build
           ./godot --headless --export-debug "Android" build/LockedTogether.apk 2>&1 | tee export.log
           ls -la build
+          if grep -E "SCRIPT ERROR|Parse Error|Compile Error|Failed to load script" export.log; then
+            echo "::error::Script errors found"
+            exit 1
+          fi
           test -f build/LockedTogether.apk
 
       - name: Publish release

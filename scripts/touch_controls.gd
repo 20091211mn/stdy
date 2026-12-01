@@ -107,7 +107,7 @@ func _draw() -> void:
 	_draw_hand(r.get_center(), col)
 
 	var rr := _btn_run()
-	var on := is_instance_valid(player) and player.sprint_toggle
+	var on: bool = is_instance_valid(player) and player.sprint_toggle
 	var rc := Color(0.6, 0.9, 1.0, 0.6 if on else 0.25)
 	draw_circle(rr.get_center(), rr.size.x / 2.0, Color(0, 0, 0, 0.25))
 	draw_arc(rr.get_center(), rr.size.x / 2.0, 0, TAU, 40, rc, 3.0, true)
