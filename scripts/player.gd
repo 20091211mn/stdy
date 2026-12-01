@@ -73,6 +73,7 @@ func setup(data: Dictionary) -> void:
 	flashlight.spot_angle = 27.0
 	flashlight.spot_angle_attenuation = 1.6
 	flashlight.light_volumetric_fog_energy = 0.6
+	flashlight.visible = false # الغرفة مضاءة، لا حاجة للكشاف
 	head.add_child(flashlight)
 
 	hand = Node3D.new()

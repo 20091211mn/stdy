@@ -33,7 +33,42 @@ func _setup_font() -> void:
 	theme = Theme.new()
 	theme.default_font = font
 	theme.default_font_size = 24
+	_style_theme()
 	get_tree().root.theme = theme
+
+
+const ACCENT := Color(0.21, 0.76, 0.69)
+const GOLD := Color(0.95, 0.72, 0.29)
+const PANEL := Color(0.1, 0.13, 0.19, 0.92)
+
+
+func box_style(bg: Color, radius := 14, border := Color(0, 0, 0, 0), bw := 0) -> StyleBoxFlat:
+	var s := StyleBoxFlat.new()
+	s.bg_color = bg
+	s.set_corner_radius_all(radius)
+	s.set_content_margin_all(14)
+	if bw > 0:
+		s.border_color = border
+		s.set_border_width_all(bw)
+	s.anti_aliasing = true
+	return s
+
+
+func _style_theme() -> void:
+	theme.set_stylebox("normal", "Button", box_style(Color(0.16, 0.2, 0.28)))
+	theme.set_stylebox("hover", "Button", box_style(Color(0.2, 0.26, 0.36), 14, ACCENT, 2))
+	theme.set_stylebox("pressed", "Button", box_style(Color(0.12, 0.42, 0.4), 14, ACCENT, 2))
+	theme.set_stylebox("hover_pressed", "Button", box_style(Color(0.14, 0.48, 0.45), 14, ACCENT, 2))
+	theme.set_stylebox("disabled", "Button", box_style(Color(0.13, 0.15, 0.19)))
+	theme.set_stylebox("focus", "Button", StyleBoxEmpty.new())
+	theme.set_color("font_color", "Button", Color(0.93, 0.95, 0.97))
+	theme.set_color("font_hover_color", "Button", Color(1, 1, 1))
+	theme.set_color("font_pressed_color", "Button", Color(1, 1, 1))
+	theme.set_color("font_disabled_color", "Button", Color(0.5, 0.52, 0.56))
+	theme.set_stylebox("normal", "LineEdit", box_style(Color(0.08, 0.1, 0.15), 12, Color(0.3, 0.36, 0.46), 2))
+	theme.set_stylebox("focus", "LineEdit", box_style(Color(0.08, 0.1, 0.15), 12, ACCENT, 2))
+	theme.set_color("font_color", "Label", Color(0.9, 0.92, 0.95))
+	theme.set_stylebox("panel", "PanelContainer", box_style(PANEL, 20))
 
 
 func _setup_input() -> void:

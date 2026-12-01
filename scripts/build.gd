@@ -86,11 +86,19 @@ static func mat(key: String) -> StandardMaterial3D:
 			m.uv1_scale = Vector3(0.5, 0.5, 0.5)
 			m.uv1_triplanar = true
 		"paint_wall":
-			m.albedo_texture = _noise_tex(5, 0.008, [Color(0.55, 0.58, 0.55), Color(0.66, 0.69, 0.65), Color(0.7, 0.72, 0.68)], [0.0, 0.6, 1.0], false, 1.0, 3)
+			m.albedo_texture = _noise_tex(5, 0.008, [Color(0.86, 0.83, 0.77), Color(0.9, 0.88, 0.82), Color(0.93, 0.91, 0.86)], [0.0, 0.6, 1.0], false, 1.0, 3)
 			m.normal_enabled = true
 			m.normal_texture = _noise_tex(6, 0.12, [], [], true, 1.2)
 			m.normal_scale = 0.4
 			m.roughness = 0.8
+			m.uv1_scale = Vector3(0.35, 0.35, 0.35)
+			m.uv1_triplanar = true
+		"paint_teal":
+			m.albedo_color = Color(0.2, 0.47, 0.47)
+			m.normal_enabled = true
+			m.normal_texture = _noise_tex(15, 0.12, [], [], true, 1.2)
+			m.normal_scale = 0.3
+			m.roughness = 0.7
 			m.uv1_scale = Vector3(0.35, 0.35, 0.35)
 			m.uv1_triplanar = true
 		"tiles":
@@ -277,6 +285,7 @@ static func label3d(parent: Node3D, text: String, pos: Vector3, size := 48, colo
 	l.pixel_size = 0.002
 	l.modulate = color
 	l.outline_size = 0
+	l.double_sided = false
 	l.position = pos
 	l.rotation_degrees = rot_deg
 	parent.add_child(l)

@@ -61,15 +61,17 @@ func _ready() -> void:
 		_crosshair.draw_arc(Vector2.ZERO, 5.0, 0, TAU, 20, Color(0, 0, 0, 0.4), 1.5))
 	_root.add_child(_crosshair)
 
-	_prompt = _mk_label(30, Color(1, 0.93, 0.8))
+	_prompt = _mk_label(28, Color(1, 1, 1))
 	_prompt.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM)
-	_prompt.offset_top = -330
-	_prompt.offset_bottom = -270
-	_prompt.offset_left = -400
-	_prompt.offset_right = 400
+	_prompt.offset_top = -120
+	_prompt.offset_bottom = -60
+	_prompt.offset_left = -330
+	_prompt.offset_right = 330
 	_prompt.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_prompt.add_theme_constant_override("outline_size", 8)
-	_prompt.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.8))
+	_prompt.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	var psb := App.box_style(Color(0.08, 0.1, 0.15, 0.8), 28, App.ACCENT, 2)
+	psb.set_content_margin_all(10)
+	_prompt.add_theme_stylebox_override("normal", psb)
 
 	_objective = _mk_label(22, Color(0.85, 0.85, 0.8))
 	_objective.set_anchors_and_offsets_preset(Control.PRESET_TOP_WIDE)
@@ -89,8 +91,8 @@ func _ready() -> void:
 
 	_intercom = PanelContainer.new()
 	var sb := StyleBoxFlat.new()
-	sb.bg_color = Color(0.05, 0.02, 0.02, 0.78)
-	sb.border_color = Color(0.7, 0.12, 0.08)
+	sb.bg_color = Color(0.06, 0.1, 0.14, 0.85)
+	sb.border_color = App.ACCENT
 	sb.border_width_right = 5
 	sb.set_content_margin_all(16)
 	sb.set_corner_radius_all(6)
@@ -104,7 +106,7 @@ func _ready() -> void:
 	_intercom_label = Label.new()
 	_intercom_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_intercom_label.add_theme_font_size_override("font_size", 24)
-	_intercom_label.add_theme_color_override("font_color", Color(1, 0.86, 0.82))
+	_intercom_label.add_theme_color_override("font_color", Color(0.92, 0.97, 1.0))
 	_intercom.add_child(_intercom_label)
 	_root.add_child(_intercom)
 
@@ -193,6 +195,7 @@ func _mk_button(text: String, cb: Callable) -> Button:
 
 func show_prompt(text: String) -> void:
 	_prompt.text = text
+	_prompt.visible = text != ""
 
 
 func set_objective(text: String) -> void:
@@ -206,7 +209,7 @@ func set_held(text: String) -> void:
 func say(text: String) -> void:
 	_intercom_label.text = text
 	_intercom_time = 4.0 + text.length() * 0.06
-	App.sfx("alarm", -12.0)
+	App.sfx("ok", -8.0)
 
 
 func _process(delta: float) -> void:
