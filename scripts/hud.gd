@@ -18,6 +18,7 @@ var _overlay: Control
 var _overlay_box: VBoxContainer
 var _pause: Control
 var _crosshair: Control
+signal closed
 
 
 class SymbolStrip extends Control:
@@ -69,7 +70,7 @@ func _ready() -> void:
 	_prompt.offset_right = 330
 	_prompt.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_prompt.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	var psb := App.box_style(Color(0.08, 0.1, 0.15, 0.8), 28, App.ACCENT, 2)
+	var psb := App.box_style(Color(0.03, 0.03, 0.035, 0.75), 2, Color(1, 1, 1, 0.12), 1)
 	psb.set_content_margin_all(10)
 	_prompt.add_theme_stylebox_override("normal", psb)
 
@@ -95,7 +96,7 @@ func _ready() -> void:
 	sb.border_color = App.ACCENT
 	sb.border_width_right = 5
 	sb.set_content_margin_all(16)
-	sb.set_corner_radius_all(6)
+	sb.set_corner_radius_all(2)
 	_intercom.add_theme_stylebox_override("panel", sb)
 	_intercom.set_anchors_and_offsets_preset(Control.PRESET_CENTER_TOP)
 	_intercom.offset_top = 70
@@ -122,6 +123,11 @@ func _ready() -> void:
 	_root.add_child(pause_btn)
 
 	_overlay = _mk_dim()
+	_overlay.mouse_filter = Control.MOUSE_FILTER_STOP
+	(_overlay as ColorRect).color = Color(0, 0, 0, 0.4)
+	_overlay.gui_input.connect(func(e: InputEvent) -> void:
+		if (e is InputEventMouseButton and e.is_pressed()) or (e is InputEventScreenTouch and e.is_pressed()):
+			close_overlay())
 	_pause = _mk_dim()
 	var pbox := _center_box(_pause, Color(0.1, 0.1, 0.11, 0.95))
 	var pt := Label.new()
@@ -252,14 +258,25 @@ func _unhandled_input(event: InputEvent) -> void:
 func _open_overlay(paper: bool) -> VBoxContainer:
 	for c in _overlay.get_children():
 		c.queue_free()
-	var bg := Color(0.86, 0.83, 0.74) if paper else Color(0.09, 0.09, 0.1, 0.96)
+	var bg := Color(0.8, 0.77, 0.68, 0.93) if paper else Color(0.05, 0.05, 0.06, 0.93)
 	_overlay_box = _center_box(_overlay, bg)
 	_overlay.visible = true
 	_set_blocking(true)
 	return _overlay_box
 
 
+func _hint() -> Label:
+	var l := Label.new()
+	l.text = "المس أي مكان للإغلاق"
+	l.add_theme_font_size_override("font_size", 16)
+	l.add_theme_color_override("font_color", Color(0.5, 0.5, 0.5))
+	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	return l
+
+
 func close_overlay() -> void:
+	if _overlay.visible:
+		closed.emit()
 	_overlay.visible = false
 	_set_blocking(is_blocking())
 
@@ -278,7 +295,7 @@ func show_note_symbols(code: Array, scribble: String) -> void:
 	strip.custom_minimum_size = Vector2(540, 150)
 	strip.layout_direction = Control.LAYOUT_DIRECTION_LTR
 	box.add_child(strip)
-	box.add_child(_mk_button("إغلاق", close_overlay))
+	box.add_child(_hint())
 
 
 func show_text(title: String, body: String, paper := true) -> void:
@@ -296,7 +313,7 @@ func show_text(title: String, body: String, paper := true) -> void:
 	b.add_theme_font_size_override("font_size", 22)
 	b.add_theme_color_override("font_color", col)
 	box.add_child(b)
-	box.add_child(_mk_button("إغلاق", close_overlay))
+	box.add_child(_hint())
 
 
 func show_end(title: String, body: String) -> void:

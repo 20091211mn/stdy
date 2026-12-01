@@ -69,8 +69,9 @@ func leave() -> void:
 
 
 func is_online() -> bool:
-	return multiplayer.multiplayer_peer != null \
-		and multiplayer.multiplayer_peer.get_connection_status() == MultiplayerPeer.CONNECTION_CONNECTED
+	var peer := multiplayer.multiplayer_peer
+	return peer != null and not (peer is OfflineMultiplayerPeer) \
+		and peer.get_connection_status() == MultiplayerPeer.CONNECTION_CONNECTED
 
 
 func local_ips() -> PackedStringArray:

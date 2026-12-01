@@ -37,16 +37,21 @@ func _setup_font() -> void:
 	get_tree().root.theme = theme
 
 
-const ACCENT := Color(0.21, 0.76, 0.69)
-const GOLD := Color(0.95, 0.72, 0.29)
-const PANEL := Color(0.1, 0.13, 0.19, 0.92)
+const ACCENT := Color(0.78, 0.2, 0.16)
+const GOLD := Color(0.93, 0.91, 0.87)
+const PANEL := Color(0.04, 0.045, 0.05, 0.88)
+
+var title_font: FontVariation
 
 
-func box_style(bg: Color, radius := 14, border := Color(0, 0, 0, 0), bw := 0) -> StyleBoxFlat:
+func box_style(bg: Color, radius := 3, border := Color(0, 0, 0, 0), bw := 0) -> StyleBoxFlat:
 	var s := StyleBoxFlat.new()
 	s.bg_color = bg
 	s.set_corner_radius_all(radius)
-	s.set_content_margin_all(14)
+	s.content_margin_left = 22
+	s.content_margin_right = 22
+	s.content_margin_top = 12
+	s.content_margin_bottom = 12
 	if bw > 0:
 		s.border_color = border
 		s.set_border_width_all(bw)
@@ -54,21 +59,34 @@ func box_style(bg: Color, radius := 14, border := Color(0, 0, 0, 0), bw := 0) ->
 	return s
 
 
+## زر نصي بلا خلفية، يظهر خط أحمر رفيع عند التمرير/الضغط
+func flat_style(line: bool) -> StyleBoxFlat:
+	var s := box_style(Color(1, 1, 1, 0.04) if line else Color(0, 0, 0, 0), 0)
+	if line:
+		s.border_color = ACCENT
+		s.border_width_right = 3
+	return s
+
+
 func _style_theme() -> void:
-	theme.set_stylebox("normal", "Button", box_style(Color(0.16, 0.2, 0.28)))
-	theme.set_stylebox("hover", "Button", box_style(Color(0.2, 0.26, 0.36), 14, ACCENT, 2))
-	theme.set_stylebox("pressed", "Button", box_style(Color(0.12, 0.42, 0.4), 14, ACCENT, 2))
-	theme.set_stylebox("hover_pressed", "Button", box_style(Color(0.14, 0.48, 0.45), 14, ACCENT, 2))
-	theme.set_stylebox("disabled", "Button", box_style(Color(0.13, 0.15, 0.19)))
+	title_font = FontVariation.new()
+	title_font.base_font = font
+	title_font.spacing_glyph = 10
+	title_font.variation_embolden = 0.6
+	theme.set_stylebox("normal", "Button", box_style(Color(0.08, 0.085, 0.09, 0.9), 3, Color(1, 1, 1, 0.08), 1))
+	theme.set_stylebox("hover", "Button", box_style(Color(0.12, 0.12, 0.13, 0.95), 3, ACCENT, 1))
+	theme.set_stylebox("pressed", "Button", box_style(Color(0.2, 0.07, 0.06, 0.95), 3, ACCENT, 1))
+	theme.set_stylebox("hover_pressed", "Button", box_style(Color(0.24, 0.08, 0.07, 0.95), 3, ACCENT, 1))
+	theme.set_stylebox("disabled", "Button", box_style(Color(0.06, 0.06, 0.065, 0.8)))
 	theme.set_stylebox("focus", "Button", StyleBoxEmpty.new())
-	theme.set_color("font_color", "Button", Color(0.93, 0.95, 0.97))
+	theme.set_color("font_color", "Button", Color(0.85, 0.84, 0.82))
 	theme.set_color("font_hover_color", "Button", Color(1, 1, 1))
 	theme.set_color("font_pressed_color", "Button", Color(1, 1, 1))
-	theme.set_color("font_disabled_color", "Button", Color(0.5, 0.52, 0.56))
-	theme.set_stylebox("normal", "LineEdit", box_style(Color(0.08, 0.1, 0.15), 12, Color(0.3, 0.36, 0.46), 2))
-	theme.set_stylebox("focus", "LineEdit", box_style(Color(0.08, 0.1, 0.15), 12, ACCENT, 2))
-	theme.set_color("font_color", "Label", Color(0.9, 0.92, 0.95))
-	theme.set_stylebox("panel", "PanelContainer", box_style(PANEL, 20))
+	theme.set_color("font_disabled_color", "Button", Color(0.4, 0.4, 0.42))
+	theme.set_stylebox("normal", "LineEdit", box_style(Color(0.03, 0.03, 0.035, 0.9), 2, Color(1, 1, 1, 0.15), 1))
+	theme.set_stylebox("focus", "LineEdit", box_style(Color(0.03, 0.03, 0.035, 0.9), 2, ACCENT, 1))
+	theme.set_color("font_color", "Label", Color(0.86, 0.85, 0.83))
+	theme.set_stylebox("panel", "PanelContainer", box_style(PANEL, 2, Color(1, 1, 1, 0.07), 1))
 
 
 func _setup_input() -> void:
@@ -106,6 +124,9 @@ func _build_sounds() -> void:
 	_sfx["paper"] = _tone([3000.0], 0.25, 0.18, 0.95, 12.0)
 	_sfx["win"] = _seq([[523.0, 0.2], [659.0, 0.2], [784.0, 0.2], [1046.0, 0.6]], 0.35)
 	_sfx["hum"] = _loop([50.0, 100.0, 150.0], 2.0, 0.06)
+	_sfx["breath"] = _breath()
+	_sfx["creak"] = _tone([38.0, 41.0, 57.0], 2.2, 0.45, 0.55, 1.2)
+	_sfx["drone"] = _loop([41.0, 55.0, 61.7], 4.0, 0.05)
 
 
 func sfx(id: String, volume_db := 0.0) -> void:
@@ -195,3 +216,22 @@ func _loop(freqs: Array, dur: float, vol: float) -> AudioStreamWAV:
 			v += sin(TAU * float(f) * t) / (1.0 + float(f) / 60.0)
 		out[i] = v * vol
 	return _pcm(out, true)
+
+
+## تنفّس: ضجيج مُرشّح بغلاف شهيق/زفير
+func _breath() -> AudioStreamWAV:
+	var rate := 22050
+	var n := int(rate * 2.4)
+	var out := PackedFloat32Array()
+	out.resize(n)
+	var lp := 0.0
+	for i in n:
+		var t := float(i) / rate
+		lp = lerpf(lp, randf() * 2.0 - 1.0, 0.08)
+		var env := 0.0
+		if t < 0.9:
+			env = sin(PI * t / 0.9) * 0.7
+		elif t > 1.1 and t < 2.3:
+			env = sin(PI * (t - 1.1) / 1.2)
+		out[i] = lp * env * 0.5
+	return _pcm(out)

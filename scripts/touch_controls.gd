@@ -11,6 +11,9 @@ var _look_idx := -1
 var _look_last := Vector2.ZERO
 var _btn_idx := {}
 var _interact_flash := 0.0
+var _look_start := Vector2.ZERO
+var _look_time := 0
+var _look_moved := 0.0
 
 const STICK_R := 90.0
 const LOOK_SENS := 0.0055
@@ -28,7 +31,7 @@ func _btn_interact() -> Rect2:
 
 func _btn_run() -> Rect2:
 	var s := get_viewport_rect().size
-	return Rect2(s.x - 360, s.y - 150, 115, 115)
+	return Rect2(s.x - 190, s.y - 190, 130, 130)
 
 
 func _input(event: InputEvent) -> void:
@@ -37,11 +40,7 @@ func _input(event: InputEvent) -> void:
 	if event is InputEventScreenTouch:
 		var t := event as InputEventScreenTouch
 		if t.pressed:
-			if _btn_interact().grow(20).has_point(t.position):
-				_btn_idx[t.index] = "interact"
-				_interact_flash = 0.25
-				player.try_interact()
-			elif _btn_run().grow(15).has_point(t.position):
+			if _btn_run().grow(15).has_point(t.position):
 				_btn_idx[t.index] = "run"
 				player.sprint_toggle = not player.sprint_toggle
 			elif t.position.x < get_viewport_rect().size.x * 0.45 and _move_idx == -1:
@@ -51,12 +50,21 @@ func _input(event: InputEvent) -> void:
 			elif _look_idx == -1 and t.position.y > 90:
 				_look_idx = t.index
 				_look_last = t.position
+				_look_start = t.position
+				_look_time = Time.get_ticks_msec()
+				_look_moved = 0.0
 		else:
 			if t.index == _move_idx:
 				_move_idx = -1
 				player.touch_move = Vector2.ZERO
 			elif t.index == _look_idx:
 				_look_idx = -1
+				# لمسة قصيرة بدون سحب = تفاعل مع الشيء تحت الإصبع
+				if _look_moved < 18.0 and Time.get_ticks_msec() - _look_time < 350:
+					if player.game and player.game.is_inspecting():
+						player.game.inspect_tap()
+					else:
+						player.tap(t.position)
 			_btn_idx.erase(t.index)
 		queue_redraw()
 	elif event is InputEventScreenDrag:
@@ -67,7 +75,12 @@ func _input(event: InputEvent) -> void:
 			player.touch_move = v.limit_length(1.0)
 			queue_redraw()
 		elif d.index == _look_idx:
-			player.look((d.position - _look_last) * LOOK_SENS)
+			var rel := d.position - _look_last
+			_look_moved += rel.length()
+			if player.game and player.game.is_inspecting():
+				player.game.inspect_rotate(rel * 0.01)
+			else:
+				player.look(rel * LOOK_SENS)
 			_look_last = d.position
 
 
@@ -99,12 +112,6 @@ func _draw() -> void:
 		var hint := Vector2(170, s.y - 170)
 		draw_arc(hint, STICK_R, 0, TAU, 48, Color(1, 1, 1, 0.1), 2.0, true)
 		draw_circle(hint, 30, Color(1, 1, 1, 0.08))
-
-	var r := _btn_interact()
-	var col := Color(1, 0.85, 0.5, 0.55 if _interact_flash > 0.0 else 0.3)
-	draw_circle(r.get_center(), r.size.x / 2.0, Color(0, 0, 0, 0.25))
-	draw_arc(r.get_center(), r.size.x / 2.0, 0, TAU, 48, col, 4.0, true)
-	_draw_hand(r.get_center(), col)
 
 	var rr := _btn_run()
 	var on: bool = is_instance_valid(player) and player.sprint_toggle

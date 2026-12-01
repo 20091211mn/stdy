@@ -70,7 +70,7 @@ func _ready() -> void:
 func _build_frame() -> void:
 	var bg := TextureRect.new()
 	var grad := Gradient.new()
-	grad.colors = PackedColorArray([Color(0.06, 0.09, 0.15), Color(0.05, 0.17, 0.2)])
+	grad.colors = PackedColorArray([Color(0.015, 0.015, 0.02), Color(0.09, 0.03, 0.03)])
 	var gt := GradientTexture2D.new()
 	gt.gradient = grad
 	gt.fill_from = Vector2(0, 0)
@@ -80,9 +80,6 @@ func _build_frame() -> void:
 	bg.set_anchors_preset(Control.PRESET_FULL_RECT)
 	add_child(bg)
 
-	var shapes := FloatingShapes.new()
-	shapes.set_anchors_preset(Control.PRESET_FULL_RECT)
-	add_child(shapes)
 
 	var margin := MarginContainer.new()
 	margin.set_anchors_preset(Control.PRESET_FULL_RECT)
@@ -107,13 +104,14 @@ func _build_frame() -> void:
 	scroll.add_child(col)
 
 	var title := Label.new()
-	title.text = "الغرفة المغلقة"
-	title.add_theme_font_size_override("font_size", 58)
+	title.text = "SHARED MIND"
+	title.add_theme_font_override("font", App.title_font)
+	title.add_theme_font_size_override("font_size", 54)
 	title.add_theme_color_override("font_color", App.GOLD)
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	col.add_child(title)
 	var sub := Label.new()
-	sub.text = "لعبة ألغاز تعاونية  •  من 2 إلى 4 لاعبين"
+	sub.text = "عقل واحد... أربعة أجساد"
 	sub.add_theme_color_override("font_color", App.ACCENT)
 	sub.add_theme_font_size_override("font_size", 22)
 	sub.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -253,13 +251,14 @@ func _set_status(t: String) -> void:
 func _button(text: String, cb: Callable, primary := false) -> Button:
 	var b := Button.new()
 	b.text = text
-	b.custom_minimum_size = Vector2(0, 66)
+	b.custom_minimum_size = Vector2(0, 62)
+	b.add_theme_stylebox_override("normal", App.flat_style(false))
+	b.add_theme_stylebox_override("hover", App.flat_style(true))
+	b.add_theme_stylebox_override("pressed", App.flat_style(true))
+	b.alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	if primary:
-		b.add_theme_stylebox_override("normal", App.box_style(App.GOLD.darkened(0.15)))
-		b.add_theme_stylebox_override("hover", App.box_style(App.GOLD, 14, Color(1, 1, 1, 0.6), 2))
-		b.add_theme_stylebox_override("pressed", App.box_style(App.GOLD.darkened(0.3)))
-		b.add_theme_color_override("font_color", Color(0.1, 0.08, 0.04))
-		b.add_theme_color_override("font_hover_color", Color(0.1, 0.08, 0.04))
+		b.add_theme_color_override("font_color", Color(1, 1, 1))
+		b.add_theme_font_size_override("font_size", 28)
 	b.pressed.connect(func() -> void:
 		App.sfx("click")
 		cb.call())

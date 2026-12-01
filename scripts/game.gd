@@ -52,6 +52,10 @@ var _timer_label: Array = []
 var _timer_running := false
 var _elapsed := 0.0
 var _status_mat: StandardMaterial3D
+var _lift: MeshInstance3D
+var _flicker_light: OmniLight3D
+var _creak_t := 14.0
+var _key_nodes := {}
 
 
 func _ready() -> void:
@@ -72,6 +76,7 @@ func _ready() -> void:
 
 	hud = HudScript.new()
 	add_child(hud)
+	hud.closed.connect(_drop_paper)
 	_update_objective()
 
 	multiplayer.peer_disconnected.connect(_on_peer_left)
@@ -128,7 +133,7 @@ func _check_start() -> void:
 			"pos": pos, "yaw": -PI / 2.0 if side_a else PI / 2.0,
 		})
 	get_tree().create_timer(2.5).timeout.connect(func() -> void:
-		_say.rpc("أهلاً بكم في غرفة الألغاز الأولى! الحاجز الزجاجي يقسمكم إلى فريقين. تكلموا مع بعض — لا أحد يستطيع الحل وحده."))
+		_say.rpc("أهلاً بكم في SHARED MIND. الحاجز الزجاجي يقسمكم... لكن عقولكم يجب أن تعمل كعقل واحد. تكلموا."))
 
 
 func _spawn_player(data: Variant) -> Node:
@@ -194,9 +199,64 @@ func set_focus(iid: String) -> void:
 	_focus = iid
 
 
+func is_inspecting() -> bool:
+	return false
+
+
+func inspect_tap() -> void:
+	pass
+
+
+func inspect_rotate(_d: Vector2) -> void:
+	pass
+
+
+func _lift_paper(tint := Color(0.86, 0.84, 0.76)) -> void:
+	if not local_player or is_instance_valid(_lift):
+		return
+	_lift = MeshInstance3D.new()
+	var bm := BoxMesh.new()
+	bm.size = Vector3(0.21, 0.297, 0.004)
+	_lift.mesh = bm
+	var m := StandardMaterial3D.new()
+	m.albedo_color = tint
+	m.roughness = 0.9
+	_lift.material_override = m
+	local_player.camera.add_child(_lift)
+	_lift.position = Vector3(0.25, -0.45, -0.7)
+	_lift.rotation_degrees = Vector3(-70, 20, 15)
+	var t := create_tween().set_parallel(true)
+	t.tween_property(_lift, "position", Vector3(0, 0.02, -0.42), 0.45).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+	t.tween_property(_lift, "rotation_degrees", Vector3(0, 0, 0), 0.45).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+
+
+func _drop_paper() -> void:
+	if not is_instance_valid(_lift):
+		return
+	var l := _lift
+	_lift = null
+	var t := create_tween().set_parallel(true)
+	t.tween_property(l, "position", Vector3(0.25, -0.5, -0.7), 0.3)
+	t.tween_property(l, "rotation_degrees", Vector3(-70, 20, 15), 0.3)
+	t.chain().tween_callback(l.queue_free)
+
+
+func _press_anim(iid: String) -> void:
+	var n: Node3D = _key_nodes.get(iid)
+	if n:
+		var y := n.position.z
+		var t := create_tween()
+		t.tween_property(n, "position:z", y - 0.012, 0.06)
+		t.tween_property(n, "position:z", y, 0.12)
+
+
 func interact_pressed() -> void:
 	if _focus == "" or (hud and hud.is_blocking()):
 		return
+	if _focus in ["note", "clipboard", "scratch"]:
+		_lift_paper()
+	if _focus.begins_with("key_"):
+		_press_anim(_focus)
 	match _focus:
 		"note":
 			hud.show_note_symbols(state["code"],
@@ -420,6 +480,14 @@ func _process(delta: float) -> void:
 		_fuse.global_transform = _fuse.global_transform.interpolate_with(target, minf(1.0, delta * 12.0))
 		_fuse_body.collision_layer = 0 if f == "box" else 2
 
+	# رمشة ضوء + صرير بعيد
+	if _flicker_light:
+		var tt := Time.get_ticks_msec() / 1000.0
+		_flicker_light.light_energy = 0.75 * (0.35 if fmod(tt, 9.0) < 0.18 and randf() > 0.3 else 1.0)
+	_creak_t -= delta
+	if _creak_t <= 0.0:
+		_creak_t = randf_range(18.0, 40.0)
+		App.sfx("creak", -16.0)
 	# المؤقت
 	if _timer_running:
 		_elapsed += delta
@@ -444,13 +512,13 @@ func _build_environment() -> void:
 	env.background_mode = Environment.BG_COLOR
 	env.background_color = Color(0, 0, 0)
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-	env.ambient_light_color = Color(0.95, 0.92, 0.86)
-	env.ambient_light_energy = 0.45
+	env.ambient_light_color = Color(0.55, 0.6, 0.7)
+	env.ambient_light_energy = 0.12
 	env.tonemap_mode = Environment.TONE_MAPPER_AGX
 	env.tonemap_exposure = 1.15
 	env.ssao_enabled = true
 	env.ssao_radius = 1.2
-	env.ssao_intensity = 1.6
+	env.ssao_intensity = 2.4
 	env.ssil_enabled = true
 	env.ssr_enabled = true
 	env.glow_enabled = true
@@ -458,8 +526,11 @@ func _build_environment() -> void:
 	env.glow_bloom = 0.05
 	env.glow_hdr_threshold = 1.2
 	env.adjustment_enabled = true
-	env.adjustment_saturation = 1.05
-	env.adjustment_contrast = 1.03
+	env.adjustment_saturation = 0.8
+	env.adjustment_contrast = 1.12
+	env.volumetric_fog_enabled = true
+	env.volumetric_fog_density = 0.018
+	env.volumetric_fog_albedo = Color(0.7, 0.72, 0.75)
 	var we := WorldEnvironment.new()
 	we.environment = env
 	var attrs := CameraAttributesPractical.new()
@@ -575,16 +646,19 @@ func _build_room() -> void:
 		l.light_color = Color(0.9, 0.95, 1.0)
 		l.omni_range = 7.5
 		l.omni_attenuation = 1.2
-		l.light_energy = 1.3
-		l.light_color = Color(1.0, 0.96, 0.9)
+		l.light_energy = 0.75
+		l.light_color = Color(1.0, 0.9, 0.75)
+		l.light_volumetric_fog_energy = 0.8
 		l.shadow_enabled = i == 0 or i == 2
 		add_child(l)
+		if i == 3:
+			_flicker_light = l
 		_ceiling.append({"light": l, "mat": tube, "delay": 0.4 + i * 0.5 + randf() * 0.4, "energy": 1.5})
 
 	_hum = AudioStreamPlayer3D.new()
 	_hum.stream = App.stream("hum")
 	_hum.position = Vector3(0, 2.8, 0)
-	_hum.volume_db = -16.0
+	_hum.volume_db = -12.0
 	_hum.unit_size = 6.0
 	add_child(_hum)
 
@@ -693,6 +767,7 @@ func _build_puzzles() -> void:
 		sym.position = pos + Vector3(0, 0, 0.017)
 		kp.add_child(sym)
 		Build.interact_body(kp, "key_%d" % i, Vector3(0.11, 0.11, 0.08), pos)
+		_key_nodes["key_%d" % i] = sym
 	Build.label3d(kp, "الحاجز — أدخل الرمز", Vector3(0, 0.36, 0.03), 30, Color(0.85, 0.85, 0.8))
 	# كابل من اللوحة نحو الباب الزجاجي
 	Build.box(self, Vector3(3.4, 0.03, 0.03), Vector3(1.9, 2.85, -3.97), Build.mat("rubber"), false)

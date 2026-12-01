@@ -29,6 +29,9 @@ var input_locked := false
 
 var _step_dist := 0.0
 var _bob := 0.0
+var _breath_t := 0.0
+var _fatigue := 0.0
+var _breath_snd := 0.0
 
 
 func setup(data: Dictionary) -> void:
@@ -141,9 +144,11 @@ func _unhandled_input(event: InputEvent) -> void:
 		return
 	if event is InputEventMouseMotion and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
 		look((event as InputEventMouseMotion).relative * 0.0024)
-	elif event is InputEventMouseButton and event.is_pressed() and not _is_touch() \
-			and Input.mouse_mode != Input.MOUSE_MODE_CAPTURED:
-		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+	elif event is InputEventMouseButton and event.is_pressed() and not _is_touch():
+		if Input.mouse_mode != Input.MOUSE_MODE_CAPTURED:
+			Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+		elif (event as InputEventMouseButton).button_index == MOUSE_BUTTON_LEFT:
+			try_interact()
 
 
 func _physics_process(delta: float) -> void:
@@ -179,8 +184,24 @@ func _physics_process(delta: float) -> void:
 		if _step_dist > (0.75 if running else 0.62):
 			_step_dist = 0.0
 			App.sfx("step", -10.0)
-	camera.position.y = lerpf(camera.position.y, sin(_bob * 2.0) * 0.025 * minf(hv, 1.0), delta * 10.0)
-	camera.position.x = lerpf(camera.position.x, cos(_bob) * 0.015 * minf(hv, 1.0), delta * 10.0)
+	# تنفّس الكاميرا (مثل الألعاب الكبيرة): أقوى بعد الجري
+	if running and hv > 2.5:
+		_fatigue = minf(1.0, _fatigue + delta * 0.18)
+	else:
+		_fatigue = maxf(0.0, _fatigue - delta * 0.07)
+	_breath_t += delta * (1.4 + _fatigue * 2.2)
+	var amp := 0.004 + _fatigue * 0.012
+	var walk_k := minf(hv, 1.0)
+	var target_y := sin(_bob * 2.0) * 0.025 * walk_k + sin(_breath_t) * amp
+	var target_x := cos(_bob) * 0.015 * walk_k
+	camera.position.y = lerpf(camera.position.y, target_y, delta * 10.0)
+	camera.position.x = lerpf(camera.position.x, target_x, delta * 10.0)
+	camera.rotation.x = lerpf(camera.rotation.x, sin(_breath_t) * amp * 0.9, delta * 6.0)
+	camera.rotation.z = lerpf(camera.rotation.z, sin(_breath_t * 0.5) * amp * 0.6 + cos(_bob) * 0.006 * walk_k, delta * 6.0)
+	_breath_snd -= delta
+	if _fatigue > 0.45 and _breath_snd <= 0.0:
+		_breath_snd = 2.6 - _fatigue
+		App.sfx("breath", -14.0 + _fatigue * 8.0)
 
 	# البحث عن شيء أمام اللاعب للتفاعل معه
 	var focus := ""
@@ -196,4 +217,20 @@ func _physics_process(delta: float) -> void:
 
 func try_interact() -> void:
 	if game:
+		game.interact_pressed()
+
+
+## لمس مباشر على الشاشة: يبحث عن الشيء تحت إصبع اللاعب
+func tap(screen_pos: Vector2) -> void:
+	if not game or input_locked:
+		return
+	var from := camera.project_ray_origin(screen_pos)
+	var to := from + camera.project_ray_normal(screen_pos) * 2.8
+	var q := PhysicsRayQueryParameters3D.create(from, to, 1 | 2, [get_rid()])
+	var hit := get_world_3d().direct_space_state.intersect_ray(q)
+	if hit.is_empty():
+		return
+	var c: Object = hit["collider"]
+	if c and c.has_meta("iid"):
+		game.set_focus(str(c.get_meta("iid")))
 		game.interact_pressed()

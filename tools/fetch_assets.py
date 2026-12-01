@@ -1,0 +1,116 @@
+"""يحمّل خامات ونماذج واقعية مجانية (CC0) من Poly Haven أثناء البناء على GitHub.
+لا يفشل البناء أبداً: إن تعذّر التحميل تستخدم اللعبة الخامات المولّدة برمجياً."""
+import json, os, sys, urllib.request
+
+API = "https://api.polyhaven.com"
+OUT = "assets/ph"
+UA = {"User-Agent": "shared-mind-build/1.0"}
+
+# الخانة -> (كلمات مفضلة في الاسم بالترتيب، تصنيف)
+TEXTURES = {
+    "floor": (["concrete_floor_worn", "concrete_floor", "floor_tiles", "concrete"], "floor"),
+    "wall": (["painted_plaster", "plastered_wall", "plaster", "beige_wall", "wall"], "wall"),
+    "wall_low": (["painted_concrete", "concrete_wall", "concrete"], "concrete"),
+    "ceiling": (["ceiling", "plaster", "concrete"], "concrete"),
+    "concrete": (["concrete_wall", "brushed_concrete", "concrete"], "concrete"),
+    "wood": (["wood_table", "dark_wood", "wood"], "wood"),
+    "metal": (["metal_plate", "rusty_metal", "metal"], "metal"),
+    "metal_green": (["green_metal", "painted_metal", "metal"], "metal"),
+}
+MODELS = {
+    "desk": ["office_desk", "desk", "table"],
+    "chair": ["office_chair", "chair"],
+    "plant": ["potted_plant", "plant"],
+    "box": ["cardboard_box", "box"],
+    "shelf": ["shelf", "bookshelf", "cabinet"],
+    "lamp": ["desk_lamp", "lamp"],
+}
+
+
+def get_json(url):
+    with urllib.request.urlopen(urllib.request.Request(url, headers=UA), timeout=40) as r:
+        return json.load(r)
+
+
+def download(url, path):
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    with urllib.request.urlopen(urllib.request.Request(url, headers=UA), timeout=120) as r:
+        data = r.read()
+    with open(path, "wb") as f:
+        f.write(data)
+
+
+def pick(assets, prefs, used):
+    keys = sorted(assets.keys())
+    for p in prefs:
+        for k in keys:
+            if p in k and k not in used:
+                return k
+    return None
+
+
+def find_map(files, names):
+    for key, val in files.items():
+        if key.lower() in names and isinstance(val, dict):
+            res = val.get("1k") or val.get("2k")
+            if res and "jpg" in res:
+                return res["jpg"]["url"]
+    return None
+
+
+def main():
+    report = {}
+    try:
+        tex = get_json(API + "/assets?t=textures")
+    except Exception as e:
+        print("Poly Haven unreachable:", e)
+        return
+    used = set()
+    for slot, (prefs, _cat) in TEXTURES.items():
+        try:
+            key = pick(tex, prefs, used)
+            if not key:
+                continue
+            used.add(key)
+            files = get_json(f"{API}/files/{key}")
+            maps = {
+                "diff": find_map(files, {"diffuse", "diff", "albedo"}),
+                "nor": find_map(files, {"nor_gl"}),
+                "rough": find_map(files, {"rough", "roughness"}),
+            }
+            if not maps["diff"]:
+                continue
+            for m, url in maps.items():
+                if url:
+                    download(url, f"{OUT}/tex/{slot}_{m}.jpg")
+            report[slot] = key
+        except Exception as e:
+            print("texture", slot, "failed:", e)
+    try:
+        models = get_json(API + "/assets?t=models")
+    except Exception as e:
+        models = {}
+        print("models list failed:", e)
+    used = set()
+    for slot, prefs in MODELS.items():
+        try:
+            key = pick(models, prefs, used)
+            if not key:
+                continue
+            used.add(key)
+            files = get_json(f"{API}/files/{key}")
+            g = files["gltf"]["1k"]["gltf"]
+            base = f"{OUT}/models/{slot}"
+            download(g["url"], f"{base}/{slot}.gltf")
+            # الملفات المرافقة بنفس المسارات النسبية التي يشير إليها ملف gltf
+            for rel, info in g.get("include", {}).items():
+                download(info["url"], f"{base}/{rel}")
+            # إعادة تسمية ملف gltf لا تغيّر المسارات الداخلية؛ نتأكد من بقاء الأصلي أيضاً
+            report["model_" + slot] = key
+        except Exception as e:
+            print("model", slot, "failed:", e)
+    print("Poly Haven assets:", json.dumps(report, indent=1))
+
+
+if __name__ == "__main__":
+    main()

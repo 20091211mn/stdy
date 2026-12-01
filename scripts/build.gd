@@ -2,6 +2,10 @@ extends RefCounted
 ## أدوات بناء المشهد: مواد PBR بقوام مولّد برمجياً + أشكال هندسية + رموز الألغاز.
 
 static var _cache := {}
+const PH_SLOTS := {"tiles": "floor", "paint_wall": "wall", "concrete": "concrete", "ceiling": "ceiling",
+	"wood": "wood", "metal": "metal", "metal_green": "metal_green"}
+const PH_TINT := {"tiles": Color(0.7, 0.7, 0.68), "paint_wall": Color(0.82, 0.8, 0.74), "wood": Color(0.8, 0.7, 0.6),
+	"metal_green": Color(0.45, 0.6, 0.5)}
 
 ## الرموز الستة للوحة المفاتيح (مضلعات في المجال [-1, 1])
 static func symbol_points(i: int) -> PackedVector2Array:
@@ -163,6 +167,19 @@ static func mat(key: String) -> StandardMaterial3D:
 			m.uv1_triplanar = true
 		_:
 			m.albedo_color = Color.MAGENTA
+	var slot: String = PH_SLOTS.get(key, "")
+	if slot != "" and ResourceLoader.exists("res://assets/ph/tex/%s_diff.jpg" % slot):
+		m.albedo_texture = load("res://assets/ph/tex/%s_diff.jpg" % slot)
+		m.albedo_color = PH_TINT.get(key, Color(0.75, 0.73, 0.7))
+		if ResourceLoader.exists("res://assets/ph/tex/%s_nor.jpg" % slot):
+			m.normal_enabled = true
+			m.normal_texture = load("res://assets/ph/tex/%s_nor.jpg" % slot)
+		if ResourceLoader.exists("res://assets/ph/tex/%s_rough.jpg" % slot):
+			m.roughness_texture = load("res://assets/ph/tex/%s_rough.jpg" % slot)
+		m.uv1_triplanar = true
+		m.uv1_scale = Vector3(0.45, 0.45, 0.45)
+		if key.begins_with("metal"):
+			m.metallic = 0.7
 	_cache[key] = m
 	return m
 

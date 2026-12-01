@@ -36,10 +36,8 @@ jobs:
           mv templates/* ~/.local/share/godot/export_templates/${V}.stable/
           rm -rf templates *.zip *.tpz
 
-      - name: Configure Android SDK and debug keystore
+      - name: Configure Android SDK and signing key
         run: |
-          keytool -genkeypair -v -keystore $HOME/debug.keystore -storepass android -alias androiddebugkey \
-            -keypass android -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Android Debug,O=Android,C=US"
           mkdir -p ~/.config/godot
           for f in editor_settings-4.tres editor_settings-4.7.tres; do
           cat > ~/.config/godot/$f <<EOS
@@ -48,15 +46,17 @@ jobs:
           [resource]
           export/android/android_sdk_path = "$ANDROID_SDK_ROOT"
           export/android/java_sdk_path = "$JAVA_HOME"
-          export/android/debug_keystore = "$HOME/debug.keystore"
-          export/android/debug_keystore_user = "androiddebugkey"
-          export/android/debug_keystore_pass = "android"
           EOS
-          sed -i 's/^ *//' ~/.config/godot/$f
           done
-          echo "GODOT_ANDROID_KEYSTORE_DEBUG_PATH=$HOME/debug.keystore" >> $GITHUB_ENV
-          echo "GODOT_ANDROID_KEYSTORE_DEBUG_USER=androiddebugkey" >> $GITHUB_ENV
-          echo "GODOT_ANDROID_KEYSTORE_DEBUG_PASSWORD=android" >> $GITHUB_ENV
+          # مفتاح توقيع ثابت حتى تُثبَّت التحديثات فوق النسخة السابقة
+          echo "GODOT_ANDROID_KEYSTORE_RELEASE_PATH=$GITHUB_WORKSPACE/keystore/sharedmind.keystore" >> $GITHUB_ENV
+          echo "GODOT_ANDROID_KEYSTORE_RELEASE_USER=sharedmind" >> $GITHUB_ENV
+          echo "GODOT_ANDROID_KEYSTORE_RELEASE_PASSWORD=sharedmind" >> $GITHUB_ENV
+          sed -i "s/^version\/code=.*/version\/code=$((100 + ${{ github.run_number }}))/" export_presets.cfg
+          sed -i "s/^version\/name=.*/version\/name=\"0.2.${{ github.run_number }}\"/" export_presets.cfg
+
+      - name: Fetch realistic CC0 assets (Poly Haven)
+        run: python3 tools/fetch_assets.py || true
 
       - name: Import project and check scripts
         run: |
@@ -79,27 +79,27 @@ jobs:
       - name: Export APK
         run: |
           mkdir -p build
-          ./godot --headless --export-debug "Android" build/LockedTogether.apk 2>&1 | tee export.log
+          ./godot --headless --export-release "Android" build/SharedMind.apk 2>&1 | tee export.log
           ls -la build
           if grep -E "SCRIPT ERROR|Parse Error|Compile Error|Failed to load script" export.log; then
             echo "::error::Script errors found"
             exit 1
           fi
-          test -f build/LockedTogether.apk
+          test -f build/SharedMind.apk
 
       - name: Publish release
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v0.1.${{ github.run_number }}
-          name: "الغرفة المغلقة 0.1 (بناء ${{ github.run_number }})"
+          tag_name: v0.2.${{ github.run_number }}
+          name: "SHARED MIND 0.2.${{ github.run_number }}"
           body: |
             ## ثبّت اللعبة على هاتفك
-            1. اضغط على **LockedTogether.apk** بالأسفل لتحميله.
+            1. اضغط على **SharedMind.apk** بالأسفل لتحميله.
             2. افتح الملف واسمح بالتثبيت من مصادر غير معروفة إذا طلب الهاتف ذلك.
             3. العب! (للعب الجماعي: كل الأجهزة على نفس الـ Hotspot أو الـ Wi-Fi)
 
-            الغرفة الأولى: غرفة الملاحظة — ثلاثة ألغاز تعاونية، أربع شخصيات، لعب جماعي لـ 2–4 لاعبين.
-          files: build/LockedTogether.apk
+            SHARED MIND — لعبة ألغاز تعاونية لـ 2–4 لاعبين. التحديثات تُثبَّت فوق النسخة السابقة.
+          files: build/SharedMind.apk
           make_latest: true
 
       - name: Upload logs
