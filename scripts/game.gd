@@ -901,7 +901,7 @@ func _build_decor() -> void:
 
 	# مكتب + كرسي + مصباح (الجهة أ). كل الأغراض تُوضع بحسب سطح المكتب الفعلي
 	_desk_a = _desk(Vector3(-4.5, 0, 3.25), wood, metal)
-	_chair(Vector3(-4.4, 0, float(_desk_a["pos"].z) - float(_desk_a["size"].z) / 2.0 - 0.1), 180.0, dark)
+	_chair(Vector3(-4.4, 0, float(_desk_a["pos"].z) - float(_desk_a["size"].z) / 2.0 - 0.2), 0.0, dark)
 	var lamp_base := _on_desk(_desk_a, -0.36, 0.2)
 	if not Build.model(self, "lamp", lamp_base, 20.0, Vector3(0.4, 0.5, 0.4)):
 		Build.cyl(self, 0.07, 0.02, lamp_base + Vector3(0, 0.01, 0), dark)
@@ -958,7 +958,7 @@ func _build_decor() -> void:
 
 	# طاولة + ملف (الجهة ب)
 	_desk_b = _desk(Vector3(3.9, 0, 3.35), wood, metal)
-	_chair(Vector3(3.8, 0, float(_desk_b["pos"].z) - float(_desk_b["size"].z) / 2.0 - 0.1), 170.0, dark)
+	_chair(Vector3(3.8, 0, float(_desk_b["pos"].z) - float(_desk_b["size"].z) / 2.0 - 0.2), -10.0, dark)
 	var cp := _on_desk(_desk_b, -0.27, -0.05)
 	Build.box(self, Vector3(0.24, 0.012, 0.32), cp + Vector3(0, 0.006, 0), Build.mat("wood"), false, Vector3(0, -8, 0))
 	Build.box(self, Vector3(0.21, 0.004, 0.28), cp + Vector3(0, 0.014, 0.01), Build.mat("paper"), false, Vector3(0, -8, 0))
@@ -1033,12 +1033,12 @@ func _build_dust() -> void:
 	p.initial_velocity_min = 0.01
 	p.initial_velocity_max = 0.05
 	var q := QuadMesh.new()
-	q.size = Vector2(0.012, 0.012)
+	q.size = Vector2(0.008, 0.008)
 	var m := StandardMaterial3D.new()
 	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	m.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED
 	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	m.albedo_color = Color(1.0, 0.95, 0.85, 0.35)
+	m.albedo_color = Color(1.0, 0.95, 0.85, 0.2)
 	q.material = m
 	p.mesh = q
 	p.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF

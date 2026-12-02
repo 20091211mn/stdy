@@ -244,9 +244,9 @@ static func fuse_box(parent: Node3D) -> Dictionary:
 		Build.cyl(parent, 0.0075, 0.2, Vector3(wx, -0.23, 0.028), _mat(wires[i], 0.6), Vector3.ZERO, false, 6)
 	# مصباح الحالة
 	var led := Build.emissive(Color(0.95, 0.1, 0.05), 2.5)
-	Build.cyl(parent, 0.02, 0.012, Vector3(0.17, 0.26, 0.026), plastic, Vector3(90, 0, 0), false, 12)
-	Build.sphere(parent, 0.014, Vector3(0.17, 0.26, 0.036), led)
-	Build.label3d(parent, "POWER", Vector3(0.17, 0.225, 0.022), 26, Color(0.8, 0.8, 0.78), Vector3.ZERO, false, 0.0011)
+	Build.cyl(parent, 0.02, 0.012, Vector3(0.185, 0.275, 0.026), plastic, Vector3(90, 0, 0), false, 12)
+	Build.sphere(parent, 0.014, Vector3(0.185, 0.275, 0.036), led)
+	Build.label3d(parent, "POWER", Vector3(0.185, 0.238, 0.022), 20, Color(0.8, 0.8, 0.78), Vector3.ZERO, false, 0.0011)
 
 	# الباب: مفصّلة على الحافة اليسرى، مفتوح قليلاً
 	var door := _node(parent, Vector3(-W / 2.0, 0, D))
@@ -259,7 +259,7 @@ static func fuse_box(parent: Node3D) -> Dictionary:
 	var sticker := _node(door, Vector3(W / 2.0, 0.02, -0.0015), Vector3(0, 180, 0))
 	Build.box(sticker, Vector3(0.34, 0.44, 0.002), Vector3(0, 0, -0.001), _mat(Color(0.86, 0.84, 0.74), 0.9), false)
 	Build.label3d(sticker, "مخطط الدوائر", Vector3(0, 0.17, 0.0005), 54, Color(0.12, 0.12, 0.15), Vector3.ZERO, true, 0.0012)
-	Build.label3d(sticker, "F1 فيوز رئيسي 30A\nF2 إنارة\nF3 باب الحاجز\nF4 احتياط", Vector3(0, 0.0, 0.0005),
+	Build.label3d(sticker, "الفيوز الرئيسي ٣٠ أمبير\nالإنارة\nباب الحاجز\nاحتياط", Vector3(0, 0.0, 0.0005),
 		40, Color(0.15, 0.15, 0.18), Vector3.ZERO, true, 0.0012)
 	var door_open := deg_to_rad(-102.0)
 	door.rotation.y = door_open
@@ -268,7 +268,7 @@ static func fuse_box(parent: Node3D) -> Dictionary:
 
 	# لافتة خطر فوق الصندوق
 	sign_plate(parent, "خطر — كهرباء", Vector3(0, H / 2.0 + 0.1, 0.0), Vector2(0.3, 0.1), Color(0.88, 0.66, 0.06),
-		Color(0.06, 0.05, 0.04), 52)
+		Color(0.06, 0.05, 0.04), 34)
 	return {"door": door, "toggles": toggles, "led": led, "slot": Vector3(0, slot_y, 0.076),
 		"door_open": door_open, "door_body": dbody}
 

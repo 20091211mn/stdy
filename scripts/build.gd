@@ -114,10 +114,12 @@ static func mat(key: String) -> StandardMaterial3D:
 			m.uv1_scale = Vector3(0.5, 0.5, 0.5)
 			m.uv1_triplanar = true
 		"ceiling":
-			m.albedo_color = Color(0.72, 0.71, 0.68)
+			m.albedo_texture = _ceiling_texture()
 			m.normal_enabled = true
-			m.normal_texture = _noise_tex(9, 0.2, [], [], true, 2.0)
+			m.normal_texture = _noise_tex(9, 0.35, [], [], true, 1.2)
+			m.normal_scale = 0.5
 			m.roughness = 0.95
+			m.uv1_scale = Vector3(0.83, 0.83, 0.83)
 			m.uv1_triplanar = true
 		"wood":
 			m.albedo_texture = _noise_tex(10, 0.03, [Color(0.25, 0.14, 0.07), Color(0.4, 0.24, 0.12), Color(0.33, 0.19, 0.09)], [0.0, 0.5, 1.0])
@@ -127,17 +129,37 @@ static func mat(key: String) -> StandardMaterial3D:
 			m.uv1_scale = Vector3(2.0, 0.25, 2.0)
 			m.uv1_triplanar = true
 		"metal":
-			m.albedo_color = Color(0.55, 0.56, 0.57)
-			m.metallic = 0.9
+			m.albedo_color = Color(0.66, 0.67, 0.68)
+			m.metallic = 0.5
 			m.roughness_texture = _noise_tex(12, 0.04, [Color(0.25, 0.25, 0.25), Color(0.55, 0.55, 0.55)], [0.0, 1.0])
 			m.uv1_triplanar = true
 		"metal_dark":
-			m.albedo_color = Color(0.18, 0.19, 0.2)
-			m.metallic = 0.8
-			m.roughness = 0.45
-		"metal_green":
-			m.albedo_color = Color(0.23, 0.32, 0.27)
+			m.albedo_color = Color(0.22, 0.23, 0.25)
+			m.metallic = 0.35
+			m.roughness = 0.5
+		"aluminum":
+			m.albedo_color = Color(0.72, 0.73, 0.74)
 			m.metallic = 0.5
+			m.roughness_texture = _noise_tex(16, 0.08, [Color(0.3, 0.3, 0.3), Color(0.6, 0.6, 0.6)], [0.0, 1.0])
+		"plastic":
+			m.albedo_color = Color(0.08, 0.08, 0.09)
+			m.roughness = 0.45
+		"plastic_light":
+			m.albedo_color = Color(0.78, 0.78, 0.76)
+			m.roughness = 0.5
+		"yellow":
+			m.albedo_color = Color(0.88, 0.66, 0.06)
+			m.roughness = 0.5
+		"cork":
+			m.albedo_texture = _noise_tex(17, 0.09, [Color(0.5, 0.35, 0.2), Color(0.66, 0.5, 0.31), Color(0.78, 0.62, 0.4)], [0.0, 0.55, 1.0], false, 1.0, 4)
+			m.normal_enabled = true
+			m.normal_texture = _noise_tex(18, 0.2, [], [], true, 3.0)
+			m.roughness = 1.0
+			m.uv1_triplanar = true
+			m.uv1_scale = Vector3(1.6, 1.6, 1.6)
+		"metal_green":
+			m.albedo_color = Color(0.3, 0.42, 0.35)
+			m.metallic = 0.3
 			m.roughness_texture = _noise_tex(13, 0.05, [Color(0.35, 0.35, 0.35), Color(0.7, 0.7, 0.7)], [0.0, 1.0])
 			m.uv1_triplanar = true
 		"glass":
@@ -179,7 +201,7 @@ static func mat(key: String) -> StandardMaterial3D:
 		m.uv1_triplanar = true
 		m.uv1_scale = Vector3(0.45, 0.45, 0.45)
 		if key.begins_with("metal"):
-			m.metallic = 0.7
+			m.metallic = 0.4
 	_cache[key] = m
 	return m
 
