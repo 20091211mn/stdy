@@ -61,9 +61,9 @@ func _run() -> void:
 	net.call("start_game")
 	await _wait(4.0)
 	_game = current_scene
-	if _game == null or _game.name != "Game":
-		print("SHOT game scene not found")
-		quit()
+	if _game == null or _game.name != "Game" or _game.get("hud") == null:
+		print("SHOT game scene not found or failed to load")
+		quit(1)
 		return
 
 	# منظور اللاعب كما في الهاتف (مع الواجهة)

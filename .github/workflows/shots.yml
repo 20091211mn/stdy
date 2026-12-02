@@ -56,8 +56,10 @@ jobs:
           fi
           ls -la shots_out || true
           if grep -E "SCRIPT ERROR|Parse Error|Compile Error|Failed to load script" shots*.log; then
-            echo "::warning::Script errors while rendering"
+            echo "::error::Script errors while rendering"
+            SHOTS_FAILED=1
           fi
+          echo "SHOTS_FAILED=${SHOTS_FAILED:-0}" >> "$GITHUB_ENV"
 
       - name: Publish screenshots to the shots branch
         run: |
@@ -71,6 +73,10 @@ jobs:
           git -c user.name=ci -c user.email=ci@users.noreply.github.com commit -q -m "screenshots for ${GITHUB_SHA}"
           git remote add origin "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${{ github.repository }}.git"
           git push -f origin shots
+
+      - name: Fail if scripts did not compile
+        if: env.SHOTS_FAILED == '1'
+        run: exit 1
 
       - name: Upload logs
         if: always()

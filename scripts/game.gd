@@ -558,8 +558,8 @@ func _process(delta: float) -> void:
 		_creak_t = randf_range(18.0, 40.0)
 		App.sfx("creak", -16.0)
 	# مراوح التهوية وكاميرات المراقبة والساعة
-	for f: Node3D in _fans:
-		f.rotation.z -= delta * 3.2
+	for fan: Node3D in _fans:
+		fan.rotation.z -= delta * 3.2
 	var t2 := Time.get_ticks_msec() / 1000.0
 	for i in _cams.size():
 		var cd: Dictionary = _cams[i]

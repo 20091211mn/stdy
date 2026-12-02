@@ -154,7 +154,7 @@ func _build_frame() -> void:
 	line.text = "لا أحد يخرج وحده."
 	line.add_theme_font_size_override("font_size", 24)
 	line.add_theme_color_override("font_color", Color(0.85, 0.85, 0.85, 0.5))
-	line.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_LEFT, Control.PRESET_MODE_MINSIZE, 40)
+	line.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_RIGHT, Control.PRESET_MODE_MINSIZE, 40)
 	add_child(line)
 
 	# حبيبات فيلم خفيفة فوق كل شيء
@@ -299,7 +299,7 @@ func _button(text: String, cb: Callable, primary := false) -> Button:
 	b.add_theme_stylebox_override("normal", App.flat_style(false))
 	b.add_theme_stylebox_override("hover", App.flat_style(true))
 	b.add_theme_stylebox_override("pressed", App.flat_style(true))
-	b.alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	b.alignment = HORIZONTAL_ALIGNMENT_LEFT # يُعكس تلقائياً في واجهة RTL فيصير النص يميناً
 	if primary:
 		b.add_theme_color_override("font_color", Color(1, 1, 1))
 		b.add_theme_font_size_override("font_size", 28)
