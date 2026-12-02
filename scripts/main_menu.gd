@@ -17,6 +17,8 @@ var _cam: Camera3D
 var _t := 0.0
 var _flick: OmniLight3D
 var _flick_mat: StandardMaterial3D
+var _title: Label
+var _fade: ColorRect
 
 
 func _ready() -> void:
@@ -75,43 +77,63 @@ func _build_frame() -> void:
 
 	var margin := MarginContainer.new()
 	margin.set_anchors_preset(Control.PRESET_FULL_RECT)
-	for side in ["left", "right", "top", "bottom"]:
-		margin.add_theme_constant_override("margin_" + side, 28)
+	margin.add_theme_constant_override("margin_left", 28)
+	margin.add_theme_constant_override("margin_right", 0)
+	margin.add_theme_constant_override("margin_top", 0)
+	margin.add_theme_constant_override("margin_bottom", 0)
 	add_child(margin)
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 28)
 	margin.add_child(row)
 
-	# ---- القائمة (يمين)
+	# ---- القائمة (يمين): شريط داكن بكامل الارتفاع وخط أحمر رفيع على حافته
 	var panel := PanelContainer.new()
-	panel.custom_minimum_size = Vector2(560, 0)
-	var psb := StyleBoxEmpty.new()
+	panel.custom_minimum_size = Vector2(540, 0)
+	var psb := StyleBoxFlat.new()
+	psb.bg_color = Color(0.012, 0.014, 0.018, 0.8)
+	psb.border_color = Color(App.ACCENT.r, App.ACCENT.g, App.ACCENT.b, 0.75)
+	psb.border_width_left = 2
+	psb.content_margin_left = 36
+	psb.content_margin_right = 44
+	psb.content_margin_top = 22
+	psb.content_margin_bottom = 22
 	panel.add_theme_stylebox_override("panel", psb)
 	row.add_child(panel)
 	var scroll := ScrollContainer.new()
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_SHOW_NEVER # بلا شريط تمرير ظاهر
 	panel.add_child(scroll)
 	var col := VBoxContainer.new()
 	col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	col.add_theme_constant_override("separation", 10)
+	col.add_theme_constant_override("separation", 8)
 	scroll.add_child(col)
 
-	var title := Label.new()
-	title.text = "SHARED MIND"
-	title.add_theme_font_override("font", App.title_font)
-	title.add_theme_font_size_override("font_size", 50)
-	title.add_theme_color_override("font_color", Color(0.93, 0.91, 0.87))
-	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-	title.layout_direction = Control.LAYOUT_DIRECTION_LTR
-	col.add_child(title)
+	var tag := Label.new()
+	tag.text = "لعبة ألغاز تعاونية  ·  من 2 إلى 4 لاعبين"
+	tag.add_theme_font_size_override("font_size", 15)
+	tag.add_theme_color_override("font_color", Color(0.5, 0.52, 0.56))
+	col.add_child(tag)
+	_title = Label.new()
+	_title.text = "SHARED MIND"
+	_title.add_theme_font_override("font", App.title_font)
+	_title.add_theme_font_size_override("font_size", 58)
+	_title.add_theme_color_override("font_color", Color(0.94, 0.92, 0.88))
+	_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	_title.layout_direction = Control.LAYOUT_DIRECTION_LTR
+	col.add_child(_title)
+	var bar := ColorRect.new()
+	bar.color = App.ACCENT
+	bar.custom_minimum_size = Vector2(92, 3)
+	bar.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+	col.add_child(bar)
 	var sub := Label.new()
 	sub.text = "عقل واحد... أربعة أجساد"
 	sub.add_theme_color_override("font_color", App.ACCENT)
-	sub.add_theme_font_size_override("font_size", 20)
+	sub.add_theme_font_size_override("font_size", 21)
 	col.add_child(sub)
-	var sep := HSeparator.new()
-	sep.add_theme_constant_override("separation", 18)
-	col.add_child(sep)
+	var gap := Control.new()
+	gap.custom_minimum_size = Vector2(0, 10)
+	col.add_child(gap)
 
 	_screen = VBoxContainer.new()
 	_screen.add_theme_constant_override("separation", 8)
@@ -126,6 +148,33 @@ func _build_frame() -> void:
 	var spacer := Control.new()
 	spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	row.add_child(spacer)
+
+	# جملة سينمائية أسفل اليسار
+	var line := Label.new()
+	line.text = "لا أحد يخرج وحده."
+	line.add_theme_font_size_override("font_size", 24)
+	line.add_theme_color_override("font_color", Color(0.85, 0.85, 0.85, 0.5))
+	line.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_LEFT, Control.PRESET_MODE_MINSIZE, 40)
+	add_child(line)
+
+	# حبيبات فيلم خفيفة فوق كل شيء
+	var grain := ColorRect.new()
+	grain.set_anchors_preset(Control.PRESET_FULL_RECT)
+	grain.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var gsh := Shader.new()
+	gsh.code = "shader_type canvas_item;\nfloat h(vec2 p){return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453);}\nvoid fragment(){float f = floor(TIME * 24.0); float n = h(FRAGCOORD.xy + vec2(f * 37.0, f * 11.0)); COLOR = vec4(vec3(n), 0.05);}"
+	var gmat := ShaderMaterial.new()
+	gmat.shader = gsh
+	grain.material = gmat
+	add_child(grain)
+
+	# فتح سينمائي من السواد
+	_fade = ColorRect.new()
+	_fade.color = Color(0, 0, 0, 1)
+	_fade.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_fade.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(_fade)
+	create_tween().tween_property(_fade, "color:a", 0.0, 1.8).set_delay(0.2)
 
 
 func _build_corridor(vp: SubViewport) -> void:
@@ -214,10 +263,13 @@ func _process(delta: float) -> void:
 		var on := not (f > 6.0 and randf() > 0.4)
 		_flick.light_energy = 1.2 if on else 0.1
 		_flick_mat.emission_energy_multiplier = 4.0 if on else 0.2
+		if is_instance_valid(_title):
+			_title.modulate.a = 1.0 if on else 0.5
 
 
 func _clear() -> void:
 	for c in _screen.get_children():
+		_screen.remove_child(c)
 		c.queue_free()
 	_char_buttons.clear()
 	_set_status("")
@@ -227,10 +279,23 @@ func _set_status(t: String) -> void:
 	_status.text = t
 
 
+## ظهور تدريجي متتابع لعناصر الشاشة الحالية
+func _reveal() -> void:
+	var i := 0
+	for c in _screen.get_children():
+		var ctl := c as Control
+		if ctl == null:
+			continue
+		ctl.modulate.a = 0.0
+		create_tween().tween_property(ctl, "modulate:a", 1.0, 0.4).set_delay(0.05 * i + 0.1)
+		i += 1
+
+
 func _button(text: String, cb: Callable, primary := false) -> Button:
 	var b := Button.new()
 	b.text = text
-	b.custom_minimum_size = Vector2(0, 62)
+	b.custom_minimum_size = Vector2(0, 54)
+	b.add_theme_font_size_override("font_size", 25)
 	b.add_theme_stylebox_override("normal", App.flat_style(false))
 	b.add_theme_stylebox_override("hover", App.flat_style(true))
 	b.add_theme_stylebox_override("pressed", App.flat_style(true))
@@ -274,14 +339,13 @@ func _show_main() -> void:
 	Net.stop_discovery()
 	_clear()
 	_set_chars_enabled(true)
-	_label("اسمك:")
 	_name_edit = LineEdit.new()
 	_name_edit.text = Net.local_name
+	_name_edit.placeholder_text = "اسمك"
 	_name_edit.max_length = 16
-	_name_edit.custom_minimum_size = Vector2(0, 58)
+	_name_edit.custom_minimum_size = Vector2(0, 50)
 	_name_edit.text_changed.connect(func(t: String) -> void: Net.local_name = t if t.strip_edges() != "" else "لاعب")
 	_screen.add_child(_name_edit)
-	_label("الشخصية:")
 	var grid := HBoxContainer.new()
 	grid.add_theme_constant_override("separation", 6)
 	_screen.add_child(grid)
@@ -289,7 +353,7 @@ func _show_main() -> void:
 		var cb := Button.new()
 		cb.toggle_mode = true
 		cb.text = App.CHARACTERS[i]["name"]
-		cb.custom_minimum_size = Vector2(0, 54)
+		cb.custom_minimum_size = Vector2(0, 46)
 		cb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		cb.button_pressed = i == Net.local_char
 		var idx := i
@@ -298,11 +362,15 @@ func _show_main() -> void:
 			_set_character(idx))
 		grid.add_child(cb)
 		_char_buttons.append(cb)
-	_char_desc = _label(App.CHARACTERS[Net.local_char]["desc"], 18, Color(0.6, 0.6, 0.62))
+	_char_desc = _label(App.CHARACTERS[Net.local_char]["desc"], 16, Color(0.55, 0.56, 0.6))
+	var sp := Control.new()
+	sp.custom_minimum_size = Vector2(0, 6)
+	_screen.add_child(sp)
 	_button("استضافة لعبة", _on_host, true)
 	_button("الانضمام إلى صديق", _show_join)
 	_button("تجربة فردية", _on_solo)
 	_button("خروج", func() -> void: get_tree().quit())
+	_reveal()
 
 
 func _on_host() -> void:
@@ -337,6 +405,7 @@ func _show_join() -> void:
 	_screen.add_child(_ip_edit)
 	_button("اتصال", func() -> void: _connect_to(_ip_edit.text), true)
 	_button("رجوع", _show_main)
+	_reveal()
 
 
 func _refresh_hosts() -> void:
@@ -393,6 +462,7 @@ func _show_lobby() -> void:
 		Net.leave()
 		_show_main())
 	_refresh_lobby()
+	_reveal()
 
 
 func _refresh_lobby() -> void:

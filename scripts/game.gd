@@ -11,6 +11,9 @@ extends Node3D
 const Build := preload("res://scripts/build.gd")
 const PlayerScript := preload("res://scripts/player.gd")
 const HudScript := preload("res://scripts/hud.gd")
+const Props := preload("res://scripts/props.gd")
+
+const CLOCK_START := 11220.0 # 03:07
 
 const LEVER_WINDOW := 1.2
 const LEVER_WINDOW_SOLO := 10.0
@@ -56,14 +59,24 @@ var _lift: MeshInstance3D
 var _flicker_light: OmniLight3D
 var _creak_t := 14.0
 var _key_nodes := {}
+var _desk_a := {}
+var _desk_b := {}
+var _fb := {}
+var _fans: Array = []
+var _cams: Array = []
+var _clock := {}
+var _clock_t := 0.0
+var _sec_ticks := int(CLOCK_START)
+var _lever_lamps := {}
+var _speaker_led: StandardMaterial3D
 
 
 func _ready() -> void:
 	_build_environment()
 	_build_room()
 	_build_partition()
-	_build_puzzles()
 	_build_decor()
+	_build_puzzles()
 
 	players_node = Node3D.new()
 	players_node.name = "Players"
@@ -174,6 +187,9 @@ func _apply_state(key: String, value: Variant) -> void:
 func _say(text: String) -> void:
 	if hud:
 		hud.say("المشرف: " + text)
+	if _speaker_led:
+		_speaker_led.emission_energy_multiplier = 4.0
+		create_tween().tween_property(_speaker_led, "emission_energy_multiplier", 0.0, 3.5).set_delay(1.2)
 
 
 @rpc("authority", "call_local", "reliable")
@@ -404,6 +420,7 @@ func _on_state(key: String, value: Variant, quiet: bool) -> void:
 				if _hum and not _hum.playing:
 					_hum.play()
 				_key_sym_mat.emission_energy_multiplier = 1.6
+				_power_visuals(not quiet)
 		"entered":
 			for i in _leds.size():
 				var m: StandardMaterial3D = _leds[i]
@@ -440,7 +457,59 @@ func _on_state(key: String, value: Variant, quiet: bool) -> void:
 				_timer_running = false
 				hud.show_end("أحسنتم! أنهيتم الغرفة الأولى",
 					"وقتكم: %s\n\nحللتم ثلاثة ألغاز بالتعاون: تمرير الفيوز، ووصف الرموز، والرافعتين المتزامنتين.\n\nالغرفة الثانية «المكتبة» قريباً — ألغاز أصعب وأدوات جديدة!" % _time_text())
+	_update_lamps()
 	_update_objective()
+
+
+func _power_visuals(animate: bool) -> void:
+	if _fb.is_empty():
+		return
+	var led: StandardMaterial3D = _fb["led"]
+	led.albedo_color = Color(0.1, 0.95, 0.3)
+	led.emission = Color(0.1, 0.95, 0.3)
+	var tg: Node3D = (_fb["toggles"] as Array)[0]
+	var t := create_tween()
+	t.tween_property(tg, "position:y", -0.06 + 0.028, 0.18 if animate else 0.01)
+	if animate:
+		App.sfx_at("lever", self, tg.global_position, -8.0)
+
+
+func _update_lamps() -> void:
+	for side in ["a", "b"]:
+		var m: StandardMaterial3D = _lever_lamps.get(side)
+		if m == null:
+			continue
+		var c := Color(0.5, 0.05, 0.03)
+		var e := 0.6
+		if state["exit"]:
+			c = Color(0.1, 0.95, 0.3)
+			e = 3.0
+		elif state["lever_" + side]:
+			c = Color(1.0, 0.85, 0.1)
+			e = 3.0
+		elif state["power"]:
+			c = Color(1.0, 0.4, 0.05)
+			e = 1.8
+		m.albedo_color = c
+		m.emission = c
+		m.emission_energy_multiplier = e
+
+
+func _update_clock(delta: float) -> void:
+	if _clock.is_empty():
+		return
+	_clock_t += delta
+	var t := CLOCK_START + _clock_t
+	var ticks := int(t)
+	if ticks != _sec_ticks:
+		_sec_ticks = ticks
+		var sec: Node3D = _clock["sec"]
+		var tw := create_tween()
+		tw.tween_property(sec, "rotation:z", -deg_to_rad((ticks - int(CLOCK_START)) * 6.0), 0.2) \
+			.set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+		App.sfx_at("tick", self, Vector3(-2.5, 2.2, 3.9), -20.0)
+	(_clock["min"] as Node3D).rotation.z = -deg_to_rad(fmod(t / 60.0, 60.0) * 6.0)
+	(_clock["hour"] as Node3D).rotation.z = -deg_to_rad(fmod(t / 3600.0, 12.0) * 30.0)
 
 
 func _time_text() -> String:
@@ -483,11 +552,20 @@ func _process(delta: float) -> void:
 	# رمشة ضوء + صرير بعيد
 	if _flicker_light:
 		var tt := Time.get_ticks_msec() / 1000.0
-		_flicker_light.light_energy = 0.75 * (0.35 if fmod(tt, 9.0) < 0.18 and randf() > 0.3 else 1.0)
+		_flicker_light.light_energy = 1.0 * (0.35 if fmod(tt, 9.0) < 0.18 and randf() > 0.3 else 1.0)
 	_creak_t -= delta
 	if _creak_t <= 0.0:
 		_creak_t = randf_range(18.0, 40.0)
 		App.sfx("creak", -16.0)
+	# مراوح التهوية وكاميرات المراقبة والساعة
+	for f: Node3D in _fans:
+		f.rotation.z -= delta * 3.2
+	var t2 := Time.get_ticks_msec() / 1000.0
+	for i in _cams.size():
+		var cd: Dictionary = _cams[i]
+		(cd["pan"] as Node3D).rotation.y = sin(t2 * 0.32 + i * 2.1) * 0.85
+		(cd["led"] as StandardMaterial3D).emission_energy_multiplier = 3.0 if fmod(t2 + i * 0.5, 1.7) < 0.2 else 0.0
+	_update_clock(delta)
 	# المؤقت
 	if _timer_running:
 		_elapsed += delta
@@ -510,12 +588,16 @@ func _process(delta: float) -> void:
 func _build_environment() -> void:
 	var env := Environment.new()
 	env.background_mode = Environment.BG_COLOR
-	env.background_color = Color(0, 0, 0)
+	env.background_color = Color(0.14, 0.15, 0.17) # تنعكس على المعادن بدل السواد
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-	env.ambient_light_color = Color(0.55, 0.6, 0.7)
-	env.ambient_light_energy = 0.12
+	env.ambient_light_color = Color(0.62, 0.66, 0.74)
+	env.ambient_light_energy = 0.22
 	env.tonemap_mode = Environment.TONE_MAPPER_AGX
-	env.tonemap_exposure = 1.15
+	env.tonemap_exposure = 1.2
+	# ضباب عمق خفيف (يعمل على هواتف Mobile أيضاً)
+	env.fog_enabled = true
+	env.fog_light_color = Color(0.2, 0.22, 0.25)
+	env.fog_density = 0.012
 	env.ssao_enabled = true
 	env.ssao_radius = 1.2
 	env.ssao_intensity = 2.4
@@ -623,7 +705,9 @@ func _build_room() -> void:
 	door_body.collision_layer = 3
 	Build.box(_exit_pivot, Vector3(0.7, 0.05, 0.06), Vector3(0.55, 1.05, 0.06), Build.mat("metal"), false)
 	Build.box(_exit_pivot, Vector3(0.12, 0.2, 0.05), Vector3(1.0, 1.05, 0.05), Build.mat("metal_dark"), false)
-	Build.label3d(_exit_pivot, "مخرج", Vector3(0.55, 1.6, 0.035), 56, Color(0.95, 0.92, 0.85))
+	Build.label3d(_exit_pivot, "مخرج", Vector3(0.55, 1.6, 0.035), 56, Color(0.95, 0.92, 0.85), Vector3.ZERO, true)
+	Build.box(_exit_pivot, Vector3(1.06, 0.1, 0.004), Vector3(0.55, 0.14, 0.032), Build.mat("yellow"), false)
+	Build.box(_exit_pivot, Vector3(1.06, 0.1, 0.004), Vector3(0.55, 1.2, 0.032), Build.mat("yellow"), false)
 	# إطار الباب
 	var frame := Build.mat("metal_dark")
 	Build.box(self, Vector3(0.08, 2.24, 0.26), Vector3(-4.12, 1.12, -4.1), frame, false)
@@ -644,9 +728,9 @@ func _build_room() -> void:
 		var l := OmniLight3D.new()
 		l.position = Vector3(p.x, 2.65, p.z)
 		l.light_color = Color(0.9, 0.95, 1.0)
-		l.omni_range = 7.5
-		l.omni_attenuation = 1.2
-		l.light_energy = 0.75
+		l.omni_range = 8.5
+		l.omni_attenuation = 1.1
+		l.light_energy = 1.0
 		l.light_color = Color(1.0, 0.9, 0.75)
 		l.light_volumetric_fog_energy = 0.8
 		l.shadow_enabled = i == 0 or i == 2
@@ -729,22 +813,14 @@ func _build_puzzles() -> void:
 	_fuse_spots["hatch"] = Transform3D(Basis(Vector3.UP, 1.2), Vector3(0, 1.05, 0))
 	_fuse.global_transform = _fuse_spots["shelf"]
 
-	# --- لوحة الكهرباء (الجدار الشرقي، الجهة ب)
+	# --- لوحة الكهرباء (الجدار الشرقي، الجهة ب): صندوق حقيقي بباب بمفصلة
 	var fb := _wall_root(Vector3(5.99, 1.45, -2.0), -90)
-	var green := Build.mat("metal_green")
-	Build.box(fb, Vector3(0.46, 0.62, 0.14), Vector3(0, 0, 0.07), green, false)
-	Build.box(fb, Vector3(0.4, 0.56, 0.01), Vector3(0, 0, 0.142), dark, false)
-	Build.box(fb, Vector3(0.44, 0.6, 0.02), Vector3(-0.38, 0, 0.32), green, false, Vector3(0, -70, 0)) # الغطاء مفتوح
-	Build.box(fb, Vector3(0.04, 0.04, 0.03), Vector3(-0.09, 0.06, 0.155), metal, false)
-	Build.box(fb, Vector3(0.04, 0.04, 0.03), Vector3(0.09, 0.06, 0.155), metal, false)
-	for i in 4:
-		Build.box(fb, Vector3(0.05, 0.09, 0.04), Vector3(-0.12 + i * 0.08, -0.15, 0.16), Build.mat("rubber"), false)
-	Build.label3d(fb, "خطر — كهرباء", Vector3(0, 0.38, 0.145), 30, Color(1, 0.8, 0.1))
-	Build.interact_body(fb, "fusebox", Vector3(0.5, 0.66, 0.3), Vector3(0, 0, 0.15))
-	_fuse_spots["box"] = Transform3D(fb.global_transform.basis, fb.to_global(Vector3(0, 0.06, 0.165)))
-	# كابلات من اللوحة للسقف
-	Build.cyl(self, 0.02, 1.25, Vector3(5.95, 2.4, -1.9), Build.mat("rubber"))
-	Build.cyl(self, 0.02, 1.25, Vector3(5.95, 2.4, -2.1), Build.mat("rubber"))
+	_fb = Props.fuse_box(fb)
+	Build.interact_body(fb, "fusebox", Vector3(0.5, 0.66, 0.12), Vector3(0, 0, 0.06))
+	_fuse_spots["box"] = Transform3D(fb.global_transform.basis, fb.to_global(_fb["slot"]))
+	# قناة وكابل من اللوحة إلى السقف
+	Build.cyl(self, 0.022, 1.2, Vector3(5.93, 2.4, -1.82), Build.mat("metal"), Vector3.ZERO, false, 12)
+	Build.cyl(self, 0.016, 1.2, Vector3(5.93, 2.4, -2.18), Build.mat("rubber"), Vector3.ZERO, false, 8)
 
 	# --- لوحة الرموز (الجدار الشمالي، الجهة ب)
 	var kp := _wall_root(Vector3(3.6, 1.38, -3.995), 0)
@@ -773,7 +849,7 @@ func _build_puzzles() -> void:
 	Build.box(self, Vector3(3.4, 0.03, 0.03), Vector3(1.9, 2.85, -3.97), Build.mat("rubber"), false)
 
 	# --- الورقة (على المكتب، الجهة أ)
-	var paper_pos := Vector3(-4.35, 0.781, 3.2)
+	var paper_pos := _on_desk(_desk_a, 0.02, -0.12) + Vector3(0, 0.001, 0)
 	Build.box(self, Vector3(0.21, 0.002, 0.297), paper_pos, Build.mat("paper"), false, Vector3(0, 12, 0))
 	var paper_root := Node3D.new()
 	paper_root.position = paper_pos + Vector3(0, 0.002, 0)
@@ -783,8 +859,8 @@ func _build_puzzles() -> void:
 	Build.interact_body(self, "note", Vector3(0.35, 0.12, 0.4), paper_pos)
 
 	# --- الرافعتان
-	_levers["a"] = _build_lever(Vector3(-5.99, 1.3, 1.0), 90, "lever_a")
-	_levers["b"] = _build_lever(Vector3(5.99, 1.3, 1.0), -90, "lever_b")
+	_levers["a"] = _build_lever(Vector3(-5.99, 1.42, 1.0), 90, "lever_a", "رافعة (أ)")
+	_levers["b"] = _build_lever(Vector3(5.99, 1.42, 1.0), -90, "lever_b", "رافعة (ب)")
 
 
 func _refresh_paper() -> void:
@@ -803,22 +879,19 @@ func _refresh_paper() -> void:
 		_paper_root.add_child(m)
 
 
-func _build_lever(pos: Vector3, yaw: float, iid: String) -> Node3D:
+func _build_lever(pos: Vector3, yaw: float, iid: String, tag: String) -> Node3D:
 	var root := _wall_root(pos, yaw)
-	Build.box(root, Vector3(0.26, 0.5, 0.04), Vector3(0, 0, 0.02), Build.mat("metal_dark"), false)
-	Build.box(root, Vector3(0.12, 0.12, 0.06), Vector3(0, 0, 0.06), Build.mat("metal"), false)
-	Build.label3d(root, "أعلى", Vector3(0, 0.22, 0.045), 26, Color(0.8, 0.8, 0.7))
-	Build.label3d(root, "أسفل", Vector3(0, -0.22, 0.045), 26, Color(0.8, 0.8, 0.7))
-	var pivot := Node3D.new()
-	pivot.position = Vector3(0, 0, 0.08)
-	pivot.rotation.x = 0.55
-	root.add_child(pivot)
-	Build.cyl(pivot, 0.018, 0.32, Vector3(0, 0.16, 0), Build.mat("metal"))
-	Build.sphere(pivot, 0.04, Vector3(0, 0.33, 0), Build.mat("red_plastic"))
+	var lp := Props.lever_panel(root, tag)
 	Build.interact_body(root, iid, Vector3(0.35, 0.7, 0.4), Vector3(0, 0, 0.15))
-	# مصباح تحذير صغير فوق الرافعة
-	Build.sphere(root, 0.025, Vector3(0, 0.34, 0.03), Build.emissive(Color(1, 0.4, 0.05), 1.5))
-	return pivot
+	_lever_lamps[iid.substr(6)] = lp["lamp"]
+	return lp["pivot"]
+
+
+func _on_desk(d: Dictionary, u: float, v: float) -> Vector3:
+	## نقطة على سطح المكتب: u و v بين -0.5 و 0.5 من عرض/عمق المكتب الفعلي
+	var c: Vector3 = d["pos"]
+	var sz: Vector3 = d["size"]
+	return Vector3(c.x + u * sz.x, float(d["top"]), c.z + v * sz.z)
 
 
 func _build_decor() -> void:
@@ -826,12 +899,12 @@ func _build_decor() -> void:
 	var metal := Build.mat("metal")
 	var dark := Build.mat("metal_dark")
 
-	# مكتب + كرسي + مصباح (الجهة أ)
-	_desk(Vector3(-4.5, 0, 3.25), wood, metal)
-	_chair(Vector3(-4.4, 0, 2.5), 180.0, dark)
-	var lamp_base := Vector3(-5.0, 0.78, 3.45)
+	# مكتب + كرسي + مصباح (الجهة أ). كل الأغراض تُوضع بحسب سطح المكتب الفعلي
+	_desk_a = _desk(Vector3(-4.5, 0, 3.25), wood, metal)
+	_chair(Vector3(-4.4, 0, float(_desk_a["pos"].z) - float(_desk_a["size"].z) / 2.0 - 0.1), 180.0, dark)
+	var lamp_base := _on_desk(_desk_a, -0.36, 0.2)
 	if not Build.model(self, "lamp", lamp_base, 20.0, Vector3(0.4, 0.5, 0.4)):
-		Build.cyl(self, 0.07, 0.02, lamp_base, dark)
+		Build.cyl(self, 0.07, 0.02, lamp_base + Vector3(0, 0.01, 0), dark)
 		Build.cyl(self, 0.01, 0.4, lamp_base + Vector3(0.05, 0.2, -0.03), dark, Vector3(15, 0, -10))
 		Build.cyl(self, 0.06, 0.1, lamp_base + Vector3(0.15, 0.4, -0.1), dark, Vector3(40, 30, 0))
 	_desk_bulb = Build.emissive(Color(1, 0.85, 0.6), 4.0)
@@ -844,6 +917,7 @@ func _build_decor() -> void:
 	_desk_lamp.spot_angle = 45
 	_desk_lamp.light_energy = 1.5
 	add_child(_desk_lamp)
+	Build.model(self, "micro", _on_desk(_desk_a, 0.34, 0.12), 200.0, Vector3(0.25, 0.4, 0.25))
 
 	# رف معدني (عليه الفيوز)
 	var sh := Vector3(-5.75, 0, -2.5)
@@ -863,9 +937,17 @@ func _build_decor() -> void:
 	_plant(Vector3(0.6, 0, -3.6))
 	_plant(Vector3(-5.5, 0, 3.55))
 	_plant(Vector3(2.6, 0, 3.6))
-	# لوحات توضح الجهتين
-	Build.label3d(self, "الجهة (أ)", Vector3(-4.2, 2.3, 3.99), 90, Color(0.15, 0.4, 0.38), Vector3(0, 180, 0))
-	Build.label3d(self, "الجهة (ب)", Vector3(4.2, 2.3, 3.99), 90, Color(0.55, 0.35, 0.08), Vector3(0, 180, 0))
+
+	# لافتات مطبوعة على لوحات معدنية (بدل نص عائم)
+	Props.sign_plate(self, "الجهة (أ)", Vector3(-4.2, 2.3, 3.99), Vector2(1.3, 0.5), Color(0.1, 0.38, 0.36),
+		Color(0.96, 0.96, 0.93), 130, "SECTOR A", Vector3(0, 180, 0))
+	Props.sign_plate(self, "الجهة (ب)", Vector3(4.2, 2.3, 3.99), Vector2(1.3, 0.5), Color(0.66, 0.4, 0.06),
+		Color(0.97, 0.96, 0.92), 130, "SECTOR B", Vector3(0, 180, 0))
+	Props.sign_plate(self, "غرفة الألغاز 1 — المختبر", Vector3(-5.99, 2.3, 1.0), Vector2(1.5, 0.34),
+		Color(0.16, 0.19, 0.23), Color(0.9, 0.9, 0.86), 90, "", Vector3(0, 90, 0))
+	Props.sign_plate(self, "غرفة الألغاز 1 — المختبر", Vector3(5.99, 2.3, 1.0), Vector2(1.5, 0.34),
+		Color(0.16, 0.19, 0.23), Color(0.9, 0.9, 0.86), 90, "", Vector3(0, -90, 0))
+
 	# شاشتا المؤقت فوق الباب الزجاجي
 	for side in [-1.0, 1.0]:
 		var scr := Vector3(side * 0.08, 2.62, 2.3)
@@ -875,18 +957,20 @@ func _build_decor() -> void:
 		_timer_label.append(tl)
 
 	# طاولة + ملف (الجهة ب)
-	_desk(Vector3(3.9, 0, 3.35), wood, metal)
-	_chair(Vector3(3.8, 0, 2.6), 170.0, dark)
-	Build.box(self, Vector3(0.24, 0.012, 0.32), Vector3(3.7, 0.786, 3.3), Build.mat("wood"), false, Vector3(0, -8, 0))
-	Build.box(self, Vector3(0.21, 0.004, 0.28), Vector3(3.7, 0.794, 3.31), Build.mat("paper"), false, Vector3(0, -8, 0))
-	Build.box(self, Vector3(0.08, 0.02, 0.03), Vector3(3.7, 0.8, 3.16), metal, false, Vector3(0, -8, 0))
-	Build.interact_body(self, "clipboard", Vector3(0.36, 0.12, 0.42), Vector3(3.7, 0.8, 3.3))
+	_desk_b = _desk(Vector3(3.9, 0, 3.35), wood, metal)
+	_chair(Vector3(3.8, 0, float(_desk_b["pos"].z) - float(_desk_b["size"].z) / 2.0 - 0.1), 170.0, dark)
+	var cp := _on_desk(_desk_b, -0.27, -0.05)
+	Build.box(self, Vector3(0.24, 0.012, 0.32), cp + Vector3(0, 0.006, 0), Build.mat("wood"), false, Vector3(0, -8, 0))
+	Build.box(self, Vector3(0.21, 0.004, 0.28), cp + Vector3(0, 0.014, 0.01), Build.mat("paper"), false, Vector3(0, -8, 0))
+	Build.box(self, Vector3(0.08, 0.02, 0.03), cp + Vector3(0, 0.02, -0.14), metal, false, Vector3(0, -8, 0))
+	Build.interact_body(self, "clipboard", Vector3(0.36, 0.12, 0.42), cp + Vector3(0, 0.04, 0))
+	Build.model(self, "chem", _on_desk(_desk_b, 0.26, 0.1), 170.0, Vector3(0.45, 0.3, 0.3))
+	Build.model(self, "notepads", _on_desk(_desk_b, -0.02, 0.28), 8.0, Vector3(0.2, 0.05, 0.28))
 	# خزانة ملفات
 	Build.box(self, Vector3(0.5, 1.3, 0.6), Vector3(5.65, 0.65, 3.6), Build.mat("metal_green"))
 	for i in 3:
 		Build.box(self, Vector3(0.44, 0.38, 0.01), Vector3(5.65, 0.25 + i * 0.42, 3.295), Build.mat("metal_green"), false)
 		Build.box(self, Vector3(0.12, 0.03, 0.03), Vector3(5.65, 0.36 + i * 0.42, 3.28), metal, false)
-
 
 	# أنابيب تحت السقف
 	var pipe := Build.mat("metal")
@@ -895,48 +979,84 @@ func _build_decor() -> void:
 	for x in [-5.0, -2.0, 1.0, 4.0]:
 		Build.box(self, Vector3(0.04, 0.2, 0.2), Vector3(x, 2.88, 3.85), dark, false)
 
-	# فتحة تهوية
+	# فتحات تهوية جدارية بمراوح تدور + مخارج تهوية سقفية
 	for side in [-1.0, 1.0]:
-		var v := Vector3(side * 5.98, 2.5, -1.0)
-		Build.box(self, Vector3(0.03, 0.35, 0.6), v, dark, false)
-		for k in 6:
-			Build.box(self, Vector3(0.04, 0.02, 0.56), v + Vector3(-side * 0.01, -0.14 + k * 0.055, 0), metal, false)
+		var vr := _wall_root(Vector3(side * 5.99, 2.4, -1.0), -side * 90.0)
+		_fans.append(Props.wall_vent(vr))
+	Props.ceiling_vent(self, Vector3(-3.0, 2.999, 0.2))
+	Props.ceiling_vent(self, Vector3(3.0, 2.999, 0.2))
 
-	# ساعة حائط متوقفة
-	var clk := _wall_root(Vector3(-2.5, 2.3, 3.995), 180)
-	Build.cyl(clk, 0.17, 0.04, Vector3(0, 0, 0.02), Build.mat("paper"), Vector3(90, 0, 0))
-	Build.cyl(clk, 0.18, 0.035, Vector3(0, 0, 0.015), dark, Vector3(90, 0, 0))
-	Build.box(clk, Vector3(0.012, 0.11, 0.005), Vector3(0.02, 0.04, 0.045), Build.mat("ink"), false, Vector3(0, 0, -30))
-	Build.box(clk, Vector3(0.01, 0.14, 0.005), Vector3(-0.05, -0.03, 0.047), Build.mat("ink"), false, Vector3(0, 0, -120))
+	# ساعة حائط تعمل
+	var clk := _wall_root(Vector3(-2.5, 2.2, 3.995), 180)
+	_clock = Props.wall_clock(clk)
 
-	# لافتات وخدوش
-	Build.label3d(self, "غرفة الألغاز 1 — المختبر", Vector3(-5.98, 2.35, -1.0), 56, Color(0.2, 0.25, 0.3), Vector3(0, 90, 0))
-	Build.label3d(self, "غرفة الألغاز 1 — المختبر", Vector3(5.98, 2.35, -1.0), 56, Color(0.2, 0.25, 0.3), Vector3(0, -90, 0))
-	# لوحة تلميحات (فلين) على الجدار الجنوبي
-	Build.box(self, Vector3(0.9, 0.6, 0.03), Vector3(-0.9, 1.5, 3.985), Build.mat("wood"), false)
-	Build.box(self, Vector3(0.82, 0.52, 0.02), Vector3(-0.9, 1.5, 3.97), Build.mat("paper"), false)
-	Build.label3d(self, "تلميحات", Vector3(-0.9, 1.62, 3.955), 60, Color(0.2, 0.25, 0.3), Vector3(0, 180, 0))
-	Build.interact_body(self, "scratch", Vector3(0.95, 0.65, 0.15), Vector3(-0.9, 1.5, 3.93))
+	# لوحة تلميحات من الفلين
+	var cb := _wall_root(Vector3(-0.9, 1.55, 3.99), 180)
+	Props.corkboard(cb)
+	Build.interact_body(self, "scratch", Vector3(1.08, 0.74, 0.15), Vector3(-0.9, 1.55, 3.93))
+
+	# سماعة المشرف على الجدار الشمالي + كاميرتا مراقبة تدوران ببطء
+	var spk := _wall_root(Vector3(0.1, 2.5, -3.995), 0)
+	_speaker_led = Props.speaker(spk)
+	_cams.append(Props.security_camera(self, Vector3(-5.75, 3.0, -3.75), 45.0))
+	_cams.append(Props.security_camera(self, Vector3(5.75, 3.0, 3.75), -135.0))
 
 	# سلة مهملات ومعدات مختبر
 	if not Build.model(self, "trash", Vector3(-0.6, 0, 3.6), 0.0, Vector3(0.4, 0.55, 0.4), true):
 		Build.cyl(self, 0.16, 0.42, Vector3(-0.6, 0.21, 3.6), dark, Vector3.ZERO, true)
-	Build.model(self, "micro", Vector3(-3.95, 0.78, 3.35), 200.0, Vector3(0.25, 0.4, 0.25))
-	Build.model(self, "chem", Vector3(4.4, 0.78, 3.4), 170.0, Vector3(0.5, 0.35, 0.35))
 	Build.model(self, "extinguisher", Vector3(5.6, 0, 2.3), 0.0, Vector3(0.25, 0.6, 0.25), true)
 	Build.model(self, "cart", Vector3(5.1, 0, -3.4), 90.0, Vector3(0.9, 0.9, 0.5), true)
 	_cardboard(Vector3(1.0, 0.18, 3.55), Vector3(0.5, 0.36, 0.4))
 	_cardboard(Vector3(1.05, 0.48, 3.55), Vector3(0.36, 0.24, 0.3))
 
+	# بقع اتساخ وتسرّب على الأرضية والسقف وتحت الأنابيب
+	Build.stain(self, Vector3(-1.8, 0.005, -1.4), Vector2(1.8, 1.1), Vector3(-90, 0, 0), Color(0.02, 0.02, 0.02, 0.4))
+	Build.stain(self, Vector3(2.4, 0.005, 0.9), Vector2(1.4, 1.0), Vector3(-90, 0, 12), Color(0.02, 0.02, 0.02, 0.35))
+	Build.stain(self, Vector3(-3.4, 0.005, -3.2), Vector2(1.0, 0.8), Vector3(-90, 0, 0), Color(0.15, 0.03, 0.02, 0.3))
+	Build.stain(self, Vector3(1.2, 2.998, -1.0), Vector2(2.2, 1.6), Vector3(90, 0, 0), Color(0.12, 0.09, 0.05, 0.28))
+	Build.stain(self, Vector3(-3.6, 2.998, 2.8), Vector2(1.6, 1.2), Vector3(90, 0, 0), Color(0.12, 0.09, 0.05, 0.25))
+	_build_dust()
 
-func _desk(p: Vector3, wood: Material, metal: Material) -> void:
-	if Build.model(self, "desk", p, 0.0, Vector3(1.5, 0.78, 0.8), true):
-		return
+
+## ذرات غبار طافية تعطي إحساس الهواء الراكد
+func _build_dust() -> void:
+	var p := CPUParticles3D.new()
+	p.amount = 90
+	p.lifetime = 14.0
+	p.preprocess = 14.0
+	p.position = Vector3(0, 1.5, 0)
+	p.emission_shape = CPUParticles3D.EMISSION_SHAPE_BOX
+	p.emission_box_extents = Vector3(5.8, 1.4, 3.8)
+	p.direction = Vector3(0.2, 0.1, 0.1)
+	p.spread = 180.0
+	p.gravity = Vector3.ZERO
+	p.initial_velocity_min = 0.01
+	p.initial_velocity_max = 0.05
+	var q := QuadMesh.new()
+	q.size = Vector2(0.012, 0.012)
+	var m := StandardMaterial3D.new()
+	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	m.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED
+	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	m.albedo_color = Color(1.0, 0.95, 0.85, 0.35)
+	q.material = m
+	p.mesh = q
+	p.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(p)
+
+
+func _desk(p: Vector3, wood: Material, metal: Material) -> Dictionary:
+	var m := Build.model(self, "desk", p, 0.0, Vector3(2.0, 0.76, 1.1), true)
+	if m:
+		var sz: Vector3 = m.get_meta("size")
+		return {"pos": p, "size": sz, "top": sz.y}
+	# بديل مبني بالكود إن لم يتوفر النموذج
 	Build.box(self, Vector3(1.4, 0.04, 0.7), p + Vector3(0, 0.76, 0), wood)
 	for x in [-0.66, 0.66]:
 		for z in [-0.31, 0.31]:
 			Build.box(self, Vector3(0.04, 0.74, 0.04), p + Vector3(x, 0.37, z), metal, false)
 	Build.box(self, Vector3(1.4, 0.74, 0.7), p + Vector3(0, 0.37, 0), metal).visible = false
+	return {"pos": p, "size": Vector3(1.4, 0.78, 0.7), "top": 0.78}
 
 
 func _chair(p: Vector3, yaw: float, mat: Material) -> void:

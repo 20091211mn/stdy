@@ -2,10 +2,10 @@ extends RefCounted
 ## أدوات بناء المشهد: مواد PBR بقوام مولّد برمجياً + أشكال هندسية + رموز الألغاز.
 
 static var _cache := {}
-const PH_SLOTS := {"tiles": "floor", "paint_wall": "wall", "concrete": "concrete", "ceiling": "ceiling",
+const PH_SLOTS := {"tiles": "floor", "paint_wall": "wall", "concrete": "concrete",
 	"wood": "wood", "metal": "metal", "metal_green": "metal_green"}
-const PH_TINT := {"tiles": Color(0.7, 0.7, 0.68), "paint_wall": Color(0.82, 0.8, 0.74), "wood": Color(0.8, 0.7, 0.6),
-	"metal_green": Color(0.45, 0.6, 0.5)}
+const PH_TINT := {"tiles": Color(1.0, 0.97, 0.93), "paint_wall": Color(0.9, 0.88, 0.82), "wood": Color(0.8, 0.7, 0.6),
+	"metal_green": Color(0.6, 0.78, 0.68), "metal": Color(0.85, 0.86, 0.88)}
 
 ## الرموز الستة للوحة المفاتيح (مضلعات في المجال [-1, 1])
 static func symbol_points(i: int) -> PackedVector2Array:
@@ -193,6 +193,59 @@ static func emissive(color: Color, energy: float) -> StandardMaterial3D:
 	return m
 
 
+## بلاط سقف معلّق (ألواح 60 سم مع فواصل وبقع دقيقة)
+static func _ceiling_texture() -> ImageTexture:
+	var size := 256
+	var img := Image.create(size, size, false, Image.FORMAT_RGB8)
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 77
+	var half := size / 2
+	for y in size:
+		for x in size:
+			var base := 0.8 + rng.randf_range(-0.035, 0.035)
+			var gx := mini(x % half, half - 1 - (x % half))
+			var gy := mini(y % half, half - 1 - (y % half))
+			if mini(gx, gy) < 2:
+				base = 0.42
+			elif mini(gx, gy) < 4:
+				base = 0.7
+			img.set_pixel(x, y, Color(base, base * 0.99, base * 0.95))
+	img.generate_mipmaps()
+	return ImageTexture.create_from_image(img)
+
+
+## بقعة اتساخ/رطوبة ناعمة (لوح شفاف بتدرج دائري). الوجه نحو +Z.
+static func stain(parent: Node3D, pos: Vector3, size: Vector2, rot_deg := Vector3.ZERO,
+		tint := Color(0.05, 0.035, 0.02, 0.4)) -> MeshInstance3D:
+	if not _cache.has("stain_tex"):
+		var g := Gradient.new()
+		g.colors = PackedColorArray([Color(1, 1, 1, 1), Color(1, 1, 1, 0)])
+		g.offsets = PackedFloat32Array([0.0, 1.0])
+		var gt := GradientTexture2D.new()
+		gt.gradient = g
+		gt.fill = GradientTexture2D.FILL_RADIAL
+		gt.fill_from = Vector2(0.5, 0.5)
+		gt.fill_to = Vector2(1.0, 0.5)
+		gt.width = 128
+		gt.height = 128
+		_cache["stain_tex"] = gt
+	var mi := MeshInstance3D.new()
+	var q := QuadMesh.new()
+	q.size = size
+	mi.mesh = q
+	var m := StandardMaterial3D.new()
+	m.albedo_texture = _cache["stain_tex"]
+	m.albedo_color = tint
+	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	mi.material_override = m
+	mi.position = pos
+	mi.rotation_degrees = rot_deg
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	parent.add_child(mi)
+	return mi
+
+
 static func _tile_texture() -> ImageTexture:
 	var size := 512
 	var tiles := 4
@@ -294,14 +347,15 @@ static func interact_body(parent: Node3D, iid: String, size: Vector3, pos: Vecto
 
 
 static func label3d(parent: Node3D, text: String, pos: Vector3, size := 48, color := Color.WHITE,
-		rot_deg := Vector3.ZERO) -> Label3D:
+		rot_deg := Vector3.ZERO, shaded := false, px := 0.002) -> Label3D:
 	var l := Label3D.new()
 	l.text = text
 	l.font = App.font
 	l.font_size = size
-	l.pixel_size = 0.002
+	l.pixel_size = px
 	l.modulate = color
 	l.outline_size = 0
+	l.shaded = shaded
 	l.double_sided = false
 	l.position = pos
 	l.rotation_degrees = rot_deg
@@ -373,4 +427,6 @@ static func model(parent: Node3D, slot: String, pos: Vector3, yaw_deg: float, bo
 		cs.position = Vector3(0, bb.size.y * s / 2.0, 0)
 		body.add_child(cs)
 		wrap.add_child(body)
+	# الأبعاد الفعلية بعد الملاءمة (في فضاء الغلاف) لوضع أغراض فوقه بدقة
+	wrap.set_meta("size", bb.size * s)
 	return wrap
