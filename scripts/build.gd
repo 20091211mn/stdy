@@ -5,7 +5,7 @@ static var _cache := {}
 const PH_SLOTS := {"tiles": "floor", "paint_wall": "wall", "concrete": "concrete",
 	"wood": "wood", "metal": "metal", "metal_green": "metal_green"}
 const PH_TINT := {"tiles": Color(1.0, 0.97, 0.93), "paint_wall": Color(0.9, 0.88, 0.82), "wood": Color(0.8, 0.7, 0.6),
-	"metal_green": Color(0.6, 0.78, 0.68), "metal": Color(0.85, 0.86, 0.88)}
+	"metal_green": Color(1.2, 1.4, 1.25), "metal": Color(1.15, 1.16, 1.18)}
 
 ## الرموز الستة للوحة المفاتيح (مضلعات في المجال [-1, 1])
 static func symbol_points(i: int) -> PackedVector2Array:
@@ -130,16 +130,16 @@ static func mat(key: String) -> StandardMaterial3D:
 			m.uv1_triplanar = true
 		"metal":
 			m.albedo_color = Color(0.66, 0.67, 0.68)
-			m.metallic = 0.5
+			m.metallic = 0.2
 			m.roughness_texture = _noise_tex(12, 0.04, [Color(0.25, 0.25, 0.25), Color(0.55, 0.55, 0.55)], [0.0, 1.0])
 			m.uv1_triplanar = true
 		"metal_dark":
-			m.albedo_color = Color(0.22, 0.23, 0.25)
-			m.metallic = 0.35
+			m.albedo_color = Color(0.26, 0.27, 0.29)
+			m.metallic = 0.15
 			m.roughness = 0.5
 		"aluminum":
 			m.albedo_color = Color(0.72, 0.73, 0.74)
-			m.metallic = 0.5
+			m.metallic = 0.2
 			m.roughness_texture = _noise_tex(16, 0.08, [Color(0.3, 0.3, 0.3), Color(0.6, 0.6, 0.6)], [0.0, 1.0])
 		"plastic":
 			m.albedo_color = Color(0.08, 0.08, 0.09)
@@ -159,7 +159,7 @@ static func mat(key: String) -> StandardMaterial3D:
 			m.uv1_scale = Vector3(1.6, 1.6, 1.6)
 		"metal_green":
 			m.albedo_color = Color(0.3, 0.42, 0.35)
-			m.metallic = 0.3
+			m.metallic = 0.12
 			m.roughness_texture = _noise_tex(13, 0.05, [Color(0.35, 0.35, 0.35), Color(0.7, 0.7, 0.7)], [0.0, 1.0])
 			m.uv1_triplanar = true
 		"glass":
@@ -201,7 +201,7 @@ static func mat(key: String) -> StandardMaterial3D:
 		m.uv1_triplanar = true
 		m.uv1_scale = Vector3(0.45, 0.45, 0.45)
 		if key.begins_with("metal"):
-			m.metallic = 0.4
+			m.metallic = 0.1
 	_cache[key] = m
 	return m
 

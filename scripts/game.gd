@@ -669,7 +669,8 @@ func _build_room() -> void:
 	Build.box(self, Vector3(1.6, 2.4, 0.2), Vector3(-3.5, 1.1, -7.1), conc)
 	# باب مقفل في نهاية الممر (الغرفة التالية)
 	Build.box(self, Vector3(1.0, 2.0, 0.06), Vector3(-3.5, 1.0, -6.97), Build.mat("metal_green"), false)
-	Build.label3d(self, "الغرفة 2 — قريباً", Vector3(-3.5, 2.08, -6.93), 64, Color(0.9, 0.9, 0.85))
+	Props.sign_plate(self, "الغرفة 2 — قريباً", Vector3(-3.5, 2.2, -6.93), Vector2(1.1, 0.24),
+		Color(0.09, 0.1, 0.11), Color(0.9, 0.9, 0.85), 52)
 
 	var exit_root := Node3D.new()
 	exit_root.position = Vector3(-3.5, 0, -4.3)
@@ -774,8 +775,10 @@ func _build_partition() -> void:
 	Build.box(self, Vector3(0.6, 0.4, 0.03), Vector3(0, 1.17, 0.43), Build.mat("metal"), false)
 	Build.box(self, Vector3(0.6, 0.03, 0.86), Vector3(0, 1.36, 0), Build.mat("metal"), false)
 	Build.interact_body(self, "hatch", Vector3(0.62, 0.36, 0.84), Vector3(0, 1.18, 0))
-	Build.label3d(self, "تمرير", Vector3(-0.32, 1.45, 0), 36, Color(0.8, 0.8, 0.75), Vector3(0, -90, 0))
-	Build.label3d(self, "تمرير", Vector3(0.32, 1.45, 0), 36, Color(0.8, 0.8, 0.75), Vector3(0, 90, 0))
+	Props.sign_plate(self, "تمرير", Vector3(-0.015, 1.58, 0), Vector2(0.4, 0.1), Color(0.09, 0.1, 0.11),
+		Color(0.85, 0.85, 0.8), 32, "", Vector3(0, -90, 0))
+	Props.sign_plate(self, "تمرير", Vector3(0.015, 1.58, 0), Vector2(0.4, 0.1), Color(0.09, 0.1, 0.11),
+		Color(0.85, 0.85, 0.8), 32, "", Vector3(0, 90, 0))
 
 	# الباب الزجاجي المنزلق
 	_glass_door = Node3D.new()
@@ -844,7 +847,8 @@ func _build_puzzles() -> void:
 		kp.add_child(sym)
 		Build.interact_body(kp, "key_%d" % i, Vector3(0.11, 0.11, 0.08), pos)
 		_key_nodes["key_%d" % i] = sym
-	Build.label3d(kp, "الحاجز — أدخل الرمز", Vector3(0, 0.36, 0.03), 30, Color(0.85, 0.85, 0.8))
+	Props.sign_plate(kp, "الحاجز — أدخل الرمز", Vector3(0, 0.375, 0.02), Vector2(0.36, 0.07),
+		Color(0.09, 0.1, 0.11), Color(0.85, 0.85, 0.8), 19)
 	# كابل من اللوحة نحو الباب الزجاجي
 	Build.box(self, Vector3(3.4, 0.03, 0.03), Vector3(1.9, 2.85, -3.97), Build.mat("rubber"), false)
 

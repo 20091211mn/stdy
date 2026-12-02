@@ -258,17 +258,17 @@ static func fuse_box(parent: Node3D) -> Dictionary:
 	# ملصق داخل الباب (يواجه الغرفة عند الفتح)
 	var sticker := _node(door, Vector3(W / 2.0, 0.02, -0.0015), Vector3(0, 180, 0))
 	Build.box(sticker, Vector3(0.34, 0.44, 0.002), Vector3(0, 0, -0.001), _mat(Color(0.86, 0.84, 0.74), 0.9), false)
-	Build.label3d(sticker, "مخطط الدوائر", Vector3(0, 0.17, 0.0005), 54, Color(0.12, 0.12, 0.15), Vector3.ZERO, true, 0.0012)
-	Build.label3d(sticker, "الفيوز الرئيسي ٣٠ أمبير\nالإنارة\nباب الحاجز\nاحتياط", Vector3(0, 0.0, 0.0005),
-		40, Color(0.15, 0.15, 0.18), Vector3.ZERO, true, 0.0012)
+	Build.label3d(sticker, "مخطط الدوائر", Vector3(0, 0.17, 0.0005), 36, Color(0.12, 0.12, 0.15), Vector3.ZERO, true, 0.0012)
+	Build.label3d(sticker, "الفيوز الرئيسي\n٣٠ أمبير\nالإنارة\nباب الحاجز\nاحتياط", Vector3(0, -0.02, 0.0005),
+		26, Color(0.15, 0.15, 0.18), Vector3.ZERO, true, 0.0012)
 	var door_open := deg_to_rad(-102.0)
 	door.rotation.y = door_open
 	# جسم تفاعل للباب (يُلمس كما يُلمس الصندوق)
 	var dbody := Build.interact_body(door, "fusebox", Vector3(W, H, 0.05), Vector3(W / 2.0, 0, 0.01))
 
 	# لافتة خطر فوق الصندوق
-	sign_plate(parent, "خطر — كهرباء", Vector3(0, H / 2.0 + 0.1, 0.0), Vector2(0.3, 0.1), Color(0.88, 0.66, 0.06),
-		Color(0.06, 0.05, 0.04), 34)
+	sign_plate(parent, "خطر — كهرباء", Vector3(0, H / 2.0 + 0.1, 0.0), Vector2(0.36, 0.1), Color(0.88, 0.66, 0.06),
+		Color(0.06, 0.05, 0.04), 22)
 	return {"door": door, "toggles": toggles, "led": led, "slot": Vector3(0, slot_y, 0.076),
 		"door_open": door_open, "door_body": dbody}
 
@@ -285,9 +285,9 @@ static func lever_panel(parent: Node3D, tag: String) -> Dictionary:
 	_screws(parent, 0.32, 0.64, 0.045, 0.027)
 	# مجرى الرافعة
 	Build.box(parent, Vector3(0.05, 0.4, 0.01), Vector3(0, -0.02, 0.027), Build.mat("plastic"), false)
-	Build.label3d(parent, "أعلى", Vector3(0, 0.215, 0.0275), 46, Color(0.08, 0.08, 0.1), Vector3.ZERO, true, 0.0011)
-	Build.label3d(parent, "أسفل", Vector3(0, -0.255, 0.0275), 46, Color(0.08, 0.08, 0.1), Vector3.ZERO, true, 0.0011)
-	Build.label3d(parent, tag, Vector3(0, -0.295, 0.0275), 40, Color(0.5, 0.05, 0.04), Vector3.ZERO, true, 0.0011)
+	Build.label3d(parent, "أعلى", Vector3(0.095, 0.17, 0.0275), 30, Color(0.08, 0.08, 0.1), Vector3.ZERO, true, 0.0011)
+	Build.label3d(parent, "أسفل", Vector3(0.095, -0.17, 0.0275), 30, Color(0.08, 0.08, 0.1), Vector3.ZERO, true, 0.0011)
+	Build.label3d(parent, tag, Vector3(0, -0.285, 0.0275), 32, Color(0.5, 0.05, 0.04), Vector3.ZERO, true, 0.0011)
 	# محور وذراع
 	Build.cyl(parent, 0.034, 0.03, Vector3(0, 0, 0.04), dark, Vector3(90, 0, 0), false, 16)
 	var pivot := _node(parent, Vector3(0, 0, 0.056))
