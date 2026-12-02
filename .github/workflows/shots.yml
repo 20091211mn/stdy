@@ -1,0 +1,80 @@
+name: Screenshots
+
+on:
+  push:
+    branches: [dev, main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+env:
+  GODOT_VERSION: "4.7.2"
+
+jobs:
+  shots:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install software rendering stack
+        run: |
+          sudo apt-get update -qq || true
+          sudo apt-get install -y -qq xvfb mesa-vulkan-drivers libvulkan1 libgl1 libgl1-mesa-dri \
+            libxcursor1 libxinerama1 libxi6 libxrandr2 libxkbcommon0 libxkbcommon-x11-0 || true
+
+      - name: Download Godot
+        run: |
+          V=$GODOT_VERSION
+          wget -q https://github.com/godotengine/godot/releases/download/${V}-stable/Godot_v${V}-stable_linux.x86_64.zip
+          unzip -q Godot_v${V}-stable_linux.x86_64.zip
+          mv Godot_v${V}-stable_linux.x86_64 godot
+          chmod +x godot
+
+      - name: Fetch realistic CC0 assets (Poly Haven)
+        run: python3 tools/fetch_assets.py || true
+
+      - name: Import project and check scripts
+        run: |
+          ./godot --headless --import 2>&1 | tee import.log || true
+          if grep -E "SCRIPT ERROR|Parse Error|Compile Error|Failed to load script" import.log; then
+            echo "::error::Script errors found"
+            exit 1
+          fi
+
+      - name: Render screenshots (same Mobile renderer as the phone)
+        run: |
+          mkdir -p shots_out
+          xvfb-run -a -s "-screen 0 1700x900x24" timeout 400 ./godot --audio-driver Dummy \
+            --rendering-method mobile --rendering-driver vulkan --resolution 1560x720 \
+            --path . -s tools/shots.gd -- shots_out 2>&1 | tee shots.log || true
+          if ! ls shots_out/*.jpg >/dev/null 2>&1; then
+            echo "Vulkan failed; falling back to OpenGL"
+            xvfb-run -a -s "-screen 0 1700x900x24" timeout 400 ./godot --audio-driver Dummy \
+              --rendering-method gl_compatibility --rendering-driver opengl3 --resolution 1560x720 \
+              --path . -s tools/shots.gd -- shots_out 2>&1 | tee shots_gl.log || true
+          fi
+          ls -la shots_out || true
+          if grep -E "SCRIPT ERROR|Parse Error|Compile Error|Failed to load script" shots*.log; then
+            echo "::warning::Script errors while rendering"
+          fi
+
+      - name: Publish screenshots to the shots branch
+        run: |
+          ls shots_out/*.jpg >/dev/null 2>&1 || exit 0
+          rm -rf "$RUNNER_TEMP/pub" && mkdir "$RUNNER_TEMP/pub" && cd "$RUNNER_TEMP/pub"
+          git init -q -b shots
+          cp "$GITHUB_WORKSPACE"/shots_out/*.jpg .
+          cp "$GITHUB_WORKSPACE"/shots*.log . 2>/dev/null || true
+          echo "commit ${GITHUB_SHA} branch ${GITHUB_REF_NAME}" > INFO.txt
+          git add -A
+          git -c user.name=ci -c user.email=ci@users.noreply.github.com commit -q -m "screenshots for ${GITHUB_SHA}"
+          git remote add origin "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${{ github.repository }}.git"
+          git push -f origin shots
+
+      - name: Upload logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: shots-logs
+          path: "*.log"

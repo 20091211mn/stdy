@@ -1,0 +1,96 @@
+extends SceneTree
+## يلتقط صوراً للقائمة والغرفة أثناء البناء على GitHub (لا يدخل في اللعبة).
+## godot --rendering-method mobile -s tools/shots.gd -- <مجلد الإخراج>
+
+var _out := "shots_out"
+var _n := 0
+var _game: Node
+
+
+func _initialize() -> void:
+	var args := OS.get_cmdline_user_args()
+	if args.size() > 0:
+		_out = args[0]
+	DirAccess.make_dir_recursive_absolute(_out)
+	_run()
+
+
+func _wait(sec: float) -> void:
+	await create_timer(sec).timeout
+
+
+func _snap(label: String) -> void:
+	await process_frame
+	await process_frame
+	var img := root.get_texture().get_image()
+	_n += 1
+	var path := "%s/%02d_%s.jpg" % [_out, _n, label]
+	var err := img.save_jpg(path, 0.9)
+	print("SHOT ", path, " ", img.get_size(), " err=", err)
+
+
+func _shot(label: String, from: Vector3, to: Vector3, fov := 68.0, show_hud := false) -> void:
+	if not is_instance_valid(_game):
+		return
+	var cam := Camera3D.new()
+	cam.fov = fov
+	cam.near = 0.04
+	_game.add_child(cam)
+	cam.global_position = from
+	cam.look_at(to, Vector3.UP)
+	cam.current = true
+	var h = _game.get("hud")
+	if h:
+		h.visible = show_hud
+	await _wait(0.8)
+	await _snap(label)
+	cam.queue_free()
+
+
+func _run() -> void:
+	var net: Node = root.get_node("Net")
+	await _wait(0.5)
+
+	# --- القائمة
+	change_scene_to_file("res://scenes/main_menu.tscn")
+	await _wait(3.5)
+	await _snap("menu")
+
+	# --- الغرفة (تجربة فردية)
+	net.call("host_game", true)
+	net.call("start_game")
+	await _wait(4.0)
+	_game = current_scene
+	if _game == null or _game.name != "Game":
+		print("SHOT game scene not found")
+		quit()
+		return
+
+	# منظور اللاعب كما في الهاتف (مع الواجهة)
+	var h = _game.get("hud")
+	if h:
+		h.visible = true
+	await _wait(0.5)
+	await _snap("player_view")
+
+	await _shot("desk_a_overview", Vector3(-1.0, 1.7, -3.3), Vector3(-4.5, 0.8, 3.2))
+	await _shot("desk_a_close", Vector3(-3.3, 1.35, 2.1), Vector3(-4.5, 0.8, 3.25), 62.0)
+	await _shot("desk_b_close", Vector3(2.9, 1.35, 2.1), Vector3(3.9, 0.8, 3.35), 62.0)
+	await _shot("fusebox_empty", Vector3(4.7, 1.5, -2.0), Vector3(6.0, 1.45, -2.0), 60.0)
+	await _shot("vent_a", Vector3(-4.2, 2.0, -1.0), Vector3(-6.0, 2.5, -1.0), 64.0)
+	await _shot("clock_and_signs", Vector3(-2.2, 1.7, 0.4), Vector3(-2.2, 2.1, 4.0), 70.0)
+	await _shot("levers_a", Vector3(-4.3, 1.3, 1.0), Vector3(-6.0, 1.3, 1.0), 60.0)
+	await _shot("corkboard", Vector3(-0.9, 1.5, 2.3), Vector3(-0.9, 1.5, 4.0), 58.0)
+	await _shot("room_b", Vector3(0.9, 1.7, -3.3), Vector3(4.6, 1.0, 2.6))
+	await _shot("exit_door", Vector3(-3.5, 1.6, -0.9), Vector3(-3.5, 1.4, -4.0), 66.0)
+	await _shot("keypad", Vector3(3.6, 1.4, -2.6), Vector3(3.6, 1.38, -4.0), 58.0)
+
+	# --- بعد تركيب الفيوز
+	_game.call("_put", "fuse", "box")
+	_game.call("_put", "power", true)
+	await _wait(2.5)
+	await _shot("fusebox_powered", Vector3(4.7, 1.5, -2.0), Vector3(6.0, 1.45, -2.0), 60.0)
+	await _shot("room_powered", Vector3(0.9, 1.7, -3.3), Vector3(4.6, 1.0, 2.6))
+
+	print("SHOTS DONE ", _n)
+	quit()
