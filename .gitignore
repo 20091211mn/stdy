@@ -2,3 +2,8 @@
 .godot/
 /android/
 /build/
+
+# أصول تُحمَّل أثناء البناء
+/assets/ph/
+/assets/characters/*.glb
+/assets/characters/*.glb.import

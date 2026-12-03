@@ -12,6 +12,7 @@ func _initialize() -> void:
 	if args.size() > 0:
 		_out = args[0]
 	DirAccess.make_dir_recursive_absolute(_out)
+	root.set_meta("shots", true)
 	_run()
 
 
@@ -100,6 +101,31 @@ func _run() -> void:
 	await _shot("evac_plan", Vector3(1.9, 1.6, 1.9), Vector3(1.9, 1.75, 4.0), 60.0)
 	await _shot("north_wall", Vector3(-1.0, 1.4, -1.6), Vector3(-2.6, 1.2, -4.0), 62.0)
 	await _shot("hatch", Vector3(-1.3, 1.4, -0.7), Vector3(0.0, 1.2, 0.0), 66.0)
+	await _shot("door_close", Vector3(-3.5, 1.5, -2.1), Vector3(-3.5, 1.3, -4.0), 62.0)
+	await _shot("tape_floor", Vector3(-1.7, 1.5, -2.6), Vector3(0.0, 0.0, -0.4), 62.0)
+	await _shot("own_shadow", Vector3(-3.0, 1.62, 0.8), Vector3(-3.0, 0.0, 1.5), 72.0)
+
+	# --- الشخصيات الأربع: وقوف ومشي
+	var cm = load("res://scripts/character_model.gd")
+	var line := []
+	for i in 4:
+		var m = cm.new()
+		_game.add_child(m)
+		m.position = Vector3(-4.5 + i * 0.95, 0, -1.2)
+		m.rotation.y = PI
+		m.setup(i)
+		var spd := 2.3 if i % 2 == 1 else 0.0
+		for k in 14:
+			m.animate(0.04, spd)
+		line.append(m)
+	await _shot("characters", Vector3(-3.0, 1.5, 2.0), Vector3(-3.0, 0.95, -1.2), 54.0)
+	await _shot("characters_close", Vector3(-3.6, 1.55, 0.2), Vector3(-3.6, 1.55, -1.2), 40.0)
+	for m in line:
+		m.queue_free()
+	var hh = _game.get("hud")
+	hh.call("say", "هنا المشرف. الصندوق الأحمر يحتاج فيوزاً... ابحثوا جيداً.")
+	await _wait(1.8)
+	await _shot("intercom", Vector3(-1.0, 1.7, -3.3), Vector3(-4.5, 0.8, 3.2), 68.0, true)
 	_game.get("hud").call("toggle_pause")
 	await _shot("pause_menu", Vector3(-1.0, 1.7, -3.3), Vector3(-4.5, 0.8, 3.2), 68.0, true)
 	_game.get("hud").call("toggle_pause")
@@ -110,6 +136,9 @@ func _run() -> void:
 	await _wait(2.5)
 	await _shot("fusebox_powered", Vector3(4.7, 1.5, -2.0), Vector3(6.0, 1.45, -2.0), 60.0)
 	await _shot("room_powered", Vector3(0.9, 1.7, -3.3), Vector3(4.6, 1.0, 2.6))
+	_game.call("_put", "exit", true)
+	await _wait(3.2)
+	await _shot("door_open", Vector3(-3.5, 1.5, -1.6), Vector3(-3.5, 1.4, -4.6), 66.0)
 
 	print("SHOTS DONE ", _n)
 	quit()

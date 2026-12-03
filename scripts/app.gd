@@ -10,6 +10,9 @@ const CHARACTERS := [
 
 const VERSION := "0.3.0"
 const SETTINGS_PATH := "user://settings.cfg"
+const RATE := 22050
+## أصوات طويلة تُولَّد في الخلفية
+const HEAVY := ["start", "heart", "whisper", "door", "power", "creak", "far_thump", "far_clang", "static", "riser"]
 
 var font: SystemFont
 var theme: Theme
@@ -29,10 +32,25 @@ func _ready() -> void:
 	_setup_font()
 	_setup_input()
 	_build_sounds()
-	for i in 6:
+	_setup_reverb()
+	for i in 8:
 		var p := AudioStreamPlayer.new()
 		add_child(p)
 		_players.append(p)
+	# الأصوات الطويلة تُولَّد في خيط خلفي كي لا تتأخر القائمة الرئيسية
+	for id in HEAVY:
+		WorkerThreadPool.add_task(_task_gen.bind(id))
+
+
+## صدى خفيف على الصوت العام: يعطي إحساس غرفة معدنية فارغة
+func _setup_reverb() -> void:
+	var rv := AudioEffectReverb.new()
+	rv.room_size = 0.62
+	rv.damping = 0.5
+	rv.spread = 1.0
+	rv.dry = 1.0
+	rv.wet = 0.16
+	AudioServer.add_bus_effect(0, rv)
 
 
 func _notification(what: int) -> void:
@@ -224,10 +242,9 @@ func _build_sounds() -> void:
 	_sfx["ok"] = _seq([[880.0, 0.12], [1320.0, 0.25]], 0.35)
 	_sfx["wrong"] = _tone([110.0, 117.0, 220.0], 0.5, 0.45, 0.25, 3.0)
 	_sfx["alarm"] = _seq([[660.0, 0.18], [440.0, 0.18], [660.0, 0.18], [440.0, 0.25]], 0.35)
-	_sfx["door"] = _tone([55.0, 82.0], 1.3, 0.5, 0.75, 2.2)
-	_sfx["lever"] = _tone([140.0, 300.0], 0.25, 0.5, 0.6, 14.0)
-	_sfx["step"] = _tone([90.0], 0.09, 0.22, 0.85, 40.0)
-	_sfx["power"] = _seq([[60.0, 0.3], [120.0, 0.3], [240.0, 0.5]], 0.4)
+	_sfx["lever"] = _gen_lever()
+	_sfx["step"] = _gen_step(1)
+	_sfx["step2"] = _gen_step(2)
 	_sfx["pickup"] = _tone([500.0, 750.0], 0.15, 0.3, 0.1, 18.0)
 	_sfx["paper"] = _tone([3000.0], 0.25, 0.18, 0.95, 12.0)
 	_sfx["tick"] = _tone([2600.0, 3300.0], 0.03, 0.3, 0.35, 110.0)
@@ -235,18 +252,19 @@ func _build_sounds() -> void:
 	_sfx["win"] = _seq([[523.0, 0.2], [659.0, 0.2], [784.0, 0.2], [1046.0, 0.6]], 0.35)
 	_sfx["hum"] = _loop([50.0, 100.0, 150.0], 2.0, 0.06)
 	_sfx["breath"] = _breath()
-	_sfx["creak"] = _tone([38.0, 41.0, 57.0], 2.2, 0.45, 0.55, 1.2)
 	_sfx["drone"] = _loop([41.0, 55.0, 61.7], 4.0, 0.05)
 
 
 func sfx(id: String, volume_db := 0.0) -> void:
 	if not _sfx.has(id):
 		return
+	if id == "step" and randf() < 0.5:
+		id = "step2"
 	for p in _players:
 		if not p.playing:
 			p.stream = _sfx[id]
 			p.volume_db = volume_db
-			p.pitch_scale = randf_range(0.9, 1.1) if id == "step" else 1.0
+			p.pitch_scale = randf_range(0.88, 1.12) if id.begins_with("step") else 1.0
 			p.play()
 			return
 
@@ -346,3 +364,333 @@ func _breath() -> AudioStreamWAV:
 			env = sin(PI * (t - 1.1) / 1.2)
 		out[i] = lp * env * 0.5
 	return _pcm(out)
+
+
+# ---------------------------------------------------------------- أصوات مركّبة (واقعية/مرعبة)
+
+func _task_gen(id: String) -> void:
+	var w: AudioStreamWAV = null
+	match id:
+		"start": w = _gen_start()
+		"heart": w = _gen_heart()
+		"whisper": w = _gen_whisper()
+		"door": w = _gen_door()
+		"power": w = _gen_power()
+		"creak": w = _gen_creak()
+		"far_thump": w = _gen_far_thump()
+		"far_clang": w = _gen_far_clang()
+		"static": w = _gen_static()
+		"riser": w = _gen_riser()
+	if w:
+		_store_sfx.call_deferred(id, w)
+
+
+func _store_sfx(id: String, w: AudioStreamWAV) -> void:
+	_sfx[id] = w
+
+
+func _rng(sd: int) -> RandomNumberGenerator:
+	var r := RandomNumberGenerator.new()
+	r.seed = sd
+	return r
+
+
+## ضربة منخفضة: جيب يهبط ترددُه من f0 إلى f1
+func _boom(t: float, f0: float, f1: float, k: float, decay: float) -> float:
+	if t < 0.0:
+		return 0.0
+	return sin(TAU * (f1 * t + (f0 - f1) / k * (1.0 - exp(-k * t)))) * exp(-decay * t)
+
+
+## رنين معدني: جزئيات غير متناسقة تخمد بسرعات مختلفة
+func _ring(t: float, partials: Array, decay: float) -> float:
+	if t < 0.0:
+		return 0.0
+	var v := 0.0
+	for i in partials.size():
+		v += sin(TAU * float(partials[i]) * t) * exp(-decay * (1.0 + i * 0.45) * t) / (1.0 + i * 0.5)
+	return v * minf(1.0, t * 800.0)
+
+
+func _finish(out: PackedFloat32Array, peak: float, fade := 0.05) -> AudioStreamWAV:
+	var mx := 0.0001
+	for v in out:
+		mx = maxf(mx, absf(v))
+	var n := out.size()
+	var fn := int(RATE * fade)
+	for i in n:
+		var g := peak / mx
+		if i > n - fn:
+			g *= float(n - i) / fn
+		out[i] *= g
+	return _pcm(out)
+
+
+func _gen_step(variant: int) -> AudioStreamWAV:
+	var rng := _rng(40 + variant)
+	var n := int(RATE * 0.16)
+	var out := PackedFloat32Array()
+	out.resize(n)
+	var lp := 0.0
+	var f := 62.0 + variant * 9.0
+	for i in n:
+		var t := float(i) / RATE
+		lp = lerpf(lp, rng.randf() * 2.0 - 1.0, 0.2)
+		var v := lp * exp(-34.0 * t) * 0.8
+		v += sin(TAU * f * t) * exp(-30.0 * t) * 0.8
+		v += (rng.randf() * 2.0 - 1.0) * exp(-260.0 * t) * 0.3
+		out[i] = v
+	return _finish(out, 0.5, 0.02)
+
+
+func _gen_lever() -> AudioStreamWAV:
+	var rng := _rng(7)
+	var n := int(RATE * 0.5)
+	var out := PackedFloat32Array()
+	out.resize(n)
+	var lp := 0.0
+	for i in n:
+		var t := float(i) / RATE
+		lp = lerpf(lp, rng.randf() * 2.0 - 1.0, 0.3)
+		var v := _boom(t, 170.0, 70.0, 35.0, 15.0) * 0.8
+		v += _ring(t, [880.0, 1730.0, 2950.0], 22.0) * 0.35
+		v += lp * exp(-70.0 * t) * 0.4
+		v += _boom(t - 0.17, 220.0, 110.0, 30.0, 20.0) * 0.45
+		v += _ring(t - 0.17, [1250.0, 2310.0], 30.0) * 0.2
+		out[i] = v
+	return _finish(out, 0.6, 0.04)
+
+
+## بداية اللعبة: ضربة عميقة + رنين معدني + صاعد توتر منفّر
+func _gen_start() -> AudioStreamWAV:
+	var rng := _rng(11)
+	var dur := 3.8
+	var n := int(RATE * dur)
+	var out := PackedFloat32Array()
+	out.resize(n)
+	var ph1 := 0.0
+	var ph2 := 0.0
+	var lp := 0.0
+	var lp2 := 0.0
+	for i in n:
+		var t := float(i) / RATE
+		var v := 0.0
+		if t < 2.6:
+			v += _boom(t, 95.0, 32.0, 5.0, 1.4) * 0.95
+			lp = lerpf(lp, rng.randf() * 2.0 - 1.0, 0.1)
+			v += lp * exp(-8.0 * t) * 0.7
+		if t < 1.8:
+			v += _ring(t, [212.0, 563.0, 1190.0, 1822.0], 3.0) * 0.2
+		if t > 0.5:
+			var u := clampf((t - 0.5) / 2.7, 0.0, 1.0)
+			var fr := 70.0 * pow(2.0, u * 1.9)
+			ph1 += TAU * fr / RATE
+			ph2 += TAU * fr * 1.4142 / RATE
+			var env := u * u * (1.0 - clampf((t - 3.2) / 0.6, 0.0, 1.0))
+			v += (sin(ph1) + 0.7 * sin(ph2) + 0.3 * sin(ph1 * 3.0)) * env * 0.22
+			lp2 = lerpf(lp2, rng.randf() * 2.0 - 1.0, 0.04 + 0.25 * u)
+			v += lp2 * env * 0.38
+		out[i] = tanh(v * 0.9)
+	return _finish(out, 0.9, 0.15)
+
+
+## صاعد توتر قصير (للانتقال)
+func _gen_riser() -> AudioStreamWAV:
+	var rng := _rng(12)
+	var n := int(RATE * 1.6)
+	var out := PackedFloat32Array()
+	out.resize(n)
+	var ph1 := 0.0
+	var ph2 := 0.0
+	var lp := 0.0
+	for i in n:
+		var t := float(i) / RATE
+		var u := t / 1.6
+		var fr := 80.0 * pow(2.0, u * 2.0)
+		ph1 += TAU * fr / RATE
+		ph2 += TAU * fr * 1.4142 / RATE
+		lp = lerpf(lp, rng.randf() * 2.0 - 1.0, 0.05 + 0.3 * u)
+		out[i] = (sin(ph1) + 0.7 * sin(ph2) + lp * 0.8) * u * u
+	return _finish(out, 0.6, 0.1)
+
+
+## نبض قلب: «دَم-دُم» مرتين
+func _gen_heart() -> AudioStreamWAV:
+	var rng := _rng(13)
+	var n := int(RATE * 1.7)
+	var out := PackedFloat32Array()
+	out.resize(n)
+	var lp := 0.0
+	for i in n:
+		var t := float(i) / RATE
+		lp = lerpf(lp, rng.randf() * 2.0 - 1.0, 0.06)
+		var v := 0.0
+		for b in [[0.0, 1.0], [0.27, 0.65], [0.92, 1.0], [1.19, 0.65]]:
+			var tt: float = t - float(b[0])
+			v += _boom(tt, 85.0, 42.0, 26.0, 13.0) * float(b[1])
+			if tt > 0.0:
+				v += lp * exp(-40.0 * tt) * 0.25 * float(b[1])
+		out[i] = v
+	return _finish(out, 0.85, 0.06)
+
+
+## همس: ضجيج مُرشَّح بمُكوِّنات صوتية (formants) بإيقاع مقاطع عشوائية
+func _gen_whisper() -> AudioStreamWAV:
+	var rng := _rng(14)
+	var dur := 2.8
+	var n := int(RATE * dur)
+	var out := PackedFloat32Array()
+	out.resize(n)
+	var bumps := []
+	var c := 0.25
+	while c < dur - 0.4:
+		bumps.append([c, rng.randf_range(0.09, 0.2), rng.randf_range(450.0, 900.0), rng.randf_range(1500.0, 2700.0)])
+		c += rng.randf_range(0.22, 0.5)
+	var low1 := 0.0
+	var band1 := 0.0
+	var low2 := 0.0
+	var band2 := 0.0
+	for i in n:
+		var t := float(i) / RATE
+		var env := 0.0
+		var fa := 600.0
+		var fb := 2000.0
+		for b in bumps:
+			var d: float = (t - float(b[0])) / float(b[1])
+			var e := exp(-d * d)
+			if e > env:
+				env = e
+				fa = b[2]
+				fb = b[3]
+		var x := rng.randf() * 2.0 - 1.0
+		var f1 := 2.0 * sin(PI * fa / RATE)
+		var f2 := 2.0 * sin(PI * fb / RATE)
+		var hi1 := x - low1 - 0.12 * band1
+		band1 += f1 * hi1
+		low1 += f1 * band1
+		var hi2 := x - low2 - 0.14 * band2
+		band2 += f2 * hi2
+		low2 += f2 * band2
+		out[i] = (band1 + band2 * 0.8) * env * minf(1.0, t * 6.0)
+	return _finish(out, 0.55, 0.2)
+
+
+## باب حديدي ثقيل: احتكاك + صرير مفصلة + قفل في النهاية
+func _gen_door() -> AudioStreamWAV:
+	var rng := _rng(15)
+	var dur := 2.1
+	var n := int(RATE * dur)
+	var out := PackedFloat32Array()
+	out.resize(n)
+	var lp := 0.0
+	var ph := 0.0
+	for i in n:
+		var t := float(i) / RATE
+		var v := 0.0
+		if t < 1.6:
+			var env := pow(sin(PI * t / 1.6), 0.7)
+			lp = lerpf(lp, rng.randf() * 2.0 - 1.0, 0.22)
+			var jitter := 0.55 + 0.45 * sin(t * 41.0 + sin(t * 7.0) * 4.0)
+			v += lp * env * jitter * 0.45
+			v += sin(TAU * 46.0 * t) * env * 0.35
+			ph += TAU * (560.0 + 90.0 * sin(t * 5.3) - 120.0 * t) / RATE
+			v += sin(ph) * env * 0.06 * (0.5 + 0.5 * sin(t * 13.0))
+		v += _boom(t - 1.62, 130.0, 52.0, 22.0, 13.0) * 0.9
+		v += _ring(t - 1.62, [420.0, 1130.0, 2100.0], 9.0) * 0.22
+		out[i] = v
+	return _finish(out, 0.85, 0.1)
+
+
+## تشغيل الكهرباء: طنين صاعد + شرارات + قاطع يطقطق
+func _gen_power() -> AudioStreamWAV:
+	var rng := _rng(16)
+	var dur := 2.4
+	var n := int(RATE * dur)
+	var out := PackedFloat32Array()
+	out.resize(n)
+	var ph := 0.0
+	var crack := 0.0
+	for i in n:
+		var t := float(i) / RATE
+		var u := clampf(t / 1.9, 0.0, 1.0)
+		var fr := 50.0 + 150.0 * u * u
+		ph += TAU * fr / RATE
+		var env := minf(1.0, t * 6.0) * (1.0 - clampf((t - 1.9) / 0.5, 0.0, 1.0))
+		var v := (sin(ph) + 0.5 * sin(ph * 2.0) + 0.3 * sin(ph * 3.0)) * env * 0.3
+		if rng.randf() < 0.004 * (1.0 + u * 4.0):
+			crack = 1.0
+		crack *= 0.93
+		v += (rng.randf() * 2.0 - 1.0) * crack * 0.5 * env
+		v += _boom(t, 210.0, 90.0, 40.0, 24.0) * 0.8
+		v += _ring(t, [1500.0, 2600.0], 30.0) * 0.2
+		v += _boom(t - 1.9, 180.0, 80.0, 40.0, 22.0) * 0.6
+		out[i] = v
+	return _finish(out, 0.75, 0.1)
+
+
+## صرير معدن/خشب: أنين بطيء بتذبذب تردد
+func _gen_creak() -> AudioStreamWAV:
+	var rng := _rng(17)
+	var dur := 2.8
+	var n := int(RATE * dur)
+	var out := PackedFloat32Array()
+	out.resize(n)
+	var ph := 0.0
+	var lp := 0.0
+	for i in n:
+		var t := float(i) / RATE
+		var fr := 72.0 + 26.0 * sin(t * 2.1) + 11.0 * sin(t * 9.3)
+		ph += TAU * fr / RATE
+		var env := pow(sin(PI * t / dur), 1.4)
+		var stick := 0.55 + 0.45 * sin(t * 47.0 + sin(t * 5.0) * 3.0)
+		var v := sin(ph) + 0.5 * sin(ph * 2.01) + 0.25 * sin(ph * 3.02)
+		lp = lerpf(lp, rng.randf() * 2.0 - 1.0, 0.12)
+		out[i] = (v * 0.5 + lp * 0.25) * env * stick
+	return _finish(out, 0.6, 0.1)
+
+
+func _gen_far_thump() -> AudioStreamWAV:
+	var rng := _rng(18)
+	var n := int(RATE * 1.6)
+	var out := PackedFloat32Array()
+	out.resize(n)
+	var lp := 0.0
+	for i in n:
+		var t := float(i) / RATE
+		lp = lerpf(lp, rng.randf() * 2.0 - 1.0, 0.03)
+		out[i] = _boom(t, 60.0, 30.0, 8.0, 3.0) * 0.9 + lp * exp(-5.0 * t) * 0.6
+	return _finish(out, 0.7, 0.2)
+
+
+func _gen_far_clang() -> AudioStreamWAV:
+	var n := int(RATE * 2.4)
+	var out := PackedFloat32Array()
+	out.resize(n)
+	var lp := 0.0
+	for i in n:
+		var t := float(i) / RATE
+		var v := _ring(t, [180.0, 433.0, 911.0, 1530.0, 2230.0], 2.0)
+		lp = lerpf(lp, v, 0.3)
+		out[i] = lp
+	return _finish(out, 0.6, 0.2)
+
+
+## تشويش جهاز الاتصال الداخلي: «بِب» ثم خشخشة قصيرة
+func _gen_static() -> AudioStreamWAV:
+	var rng := _rng(19)
+	var n := int(RATE * 0.55)
+	var out := PackedFloat32Array()
+	out.resize(n)
+	var lp := 0.0
+	for i in n:
+		var t := float(i) / RATE
+		var v := 0.0
+		if t < 0.07:
+			v += sin(TAU * 1760.0 * t) * 0.5
+		if t > 0.09:
+			var x := rng.randf() * 2.0 - 1.0
+			lp = lerpf(lp, x, 0.55)
+			var gate := 1.0 if rng.randf() < 0.75 else 0.2
+			v += (x - lp) * gate * exp(-5.0 * (t - 0.09)) * 0.7
+		out[i] = v
+	return _finish(out, 0.35, 0.05)

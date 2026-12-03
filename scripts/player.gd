@@ -56,6 +56,7 @@ func setup(data: Dictionary) -> void:
 	model.name = "Model"
 	add_child(model)
 	model.setup(char_index)
+	_add_contact_shadow()
 
 	head = Node3D.new()
 	head.name = "Head"
@@ -112,6 +113,35 @@ func setup(data: Dictionary) -> void:
 	add_child(sync)
 
 	set_multiplayer_authority(peer_id)
+
+
+## ظل تلامس ناعم تحت القدمين: يثبّت الشخصية على الأرض حتى حيث لا تصلها ظلال الإضاءة
+func _add_contact_shadow() -> void:
+	var g := Gradient.new()
+	g.set_color(0, Color(0, 0, 0, 0.62))
+	g.set_color(1, Color(0, 0, 0, 0.0))
+	var gt := GradientTexture2D.new()
+	gt.gradient = g
+	gt.fill = GradientTexture2D.FILL_RADIAL
+	gt.fill_from = Vector2(0.5, 0.5)
+	gt.fill_to = Vector2(1.0, 0.5)
+	gt.width = 96
+	gt.height = 96
+	var m := StandardMaterial3D.new()
+	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	m.albedo_texture = gt
+	m.cull_mode = BaseMaterial3D.CULL_DISABLED
+	var q := QuadMesh.new()
+	q.size = Vector2(0.95, 0.95)
+	q.orientation = PlaneMesh.FACE_Y
+	var mi := MeshInstance3D.new()
+	mi.name = "ContactShadow"
+	mi.mesh = q
+	mi.material_override = m
+	mi.position.y = 0.012
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(mi)
 
 
 func is_local() -> bool:

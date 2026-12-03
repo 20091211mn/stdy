@@ -150,6 +150,10 @@ static func mat(key: String) -> StandardMaterial3D:
 		"yellow":
 			m.albedo_color = Color(0.88, 0.66, 0.06)
 			m.roughness = 0.5
+		"hazard":
+			m.albedo_texture = _hazard_texture()
+			m.roughness = 0.55
+			m.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
 		"cork":
 			m.albedo_texture = _noise_tex(17, 0.09, [Color(0.5, 0.35, 0.2), Color(0.66, 0.5, 0.31), Color(0.78, 0.62, 0.4)], [0.0, 0.55, 1.0], false, 1.0, 4)
 			m.normal_enabled = true
@@ -204,6 +208,33 @@ static func mat(key: String) -> StandardMaterial3D:
 			m.metallic = 0.1
 	_cache[key] = m
 	return m
+
+
+## نسيج شريط تحذير: خطوط قطرية صفراء/سوداء
+static func _hazard_texture() -> ImageTexture:
+	var img := Image.create(64, 64, false, Image.FORMAT_RGBA8)
+	for y in 64:
+		for x in 64:
+			var stripe := int(((x + y) % 64) / 16)
+			var c := Color(0.92, 0.7, 0.05) if stripe % 2 == 0 else Color(0.06, 0.06, 0.06)
+			img.set_pixel(x, y, c)
+	img.generate_mipmaps()
+	return ImageTexture.create_from_image(img)
+
+
+## شريط تحذير ملصوق على الأرض (طوله على محور Z)
+static func tape(parent: Node3D, pos: Vector3, length: float, width: float) -> MeshInstance3D:
+	var mi := MeshInstance3D.new()
+	var pm := PlaneMesh.new()
+	pm.size = Vector2(width, length)
+	mi.mesh = pm
+	var m := mat("hazard").duplicate() as StandardMaterial3D
+	m.uv1_scale = Vector3(width / 0.16, length / 0.16, 1.0)
+	mi.material_override = m
+	mi.position = pos
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	parent.add_child(mi)
+	return mi
 
 
 static func emissive(color: Color, energy: float) -> StandardMaterial3D:

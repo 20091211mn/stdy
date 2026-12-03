@@ -427,13 +427,19 @@ func _on_host() -> void:
 
 func _on_solo() -> void:
 	if Net.host_game(true) == OK:
-		_fade_then(func() -> void: Net.start_game())
+		_begin_game()
+
+
+## نبض قلب + تعتيم بطيء ثم بدء اللعبة (صوت الضربة يُشغَّل عند تحميل المشهد)
+func _begin_game() -> void:
+	App.sfx("heart", -1.0)
+	_fade_then(func() -> void: Net.start_game(), 0.95)
 
 
 ## تعتيم سريع قبل الانتقال إلى اللعبة
-func _fade_then(cb: Callable) -> void:
+func _fade_then(cb: Callable, dur := 0.45) -> void:
 	var t := create_tween()
-	t.tween_property(_fade, "color:a", 1.0, 0.45)
+	t.tween_property(_fade, "color:a", 1.0, dur)
 	t.tween_callback(cb)
 
 
@@ -596,7 +602,7 @@ func _show_lobby() -> void:
 	_lobby_list = VBoxContainer.new()
 	_screen.add_child(_lobby_list)
 	if multiplayer.is_server():
-		_start_btn = _button("ابدأ اللعبة", func() -> void: Net.start_game(), true)
+		_start_btn = _button("ابدأ اللعبة", func() -> void: _begin_game(), true)
 	_button("مغادرة", func() -> void:
 		Net.leave()
 		_show_main())

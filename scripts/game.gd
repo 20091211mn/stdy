@@ -56,6 +56,8 @@ var _timer_label: Array = []
 var _timer_running := false
 var _elapsed := 0.0
 var _status_mat: StandardMaterial3D
+var _status_label: Label3D
+var _exit_light: OmniLight3D
 var _lift: MeshInstance3D
 var _flicker_light: OmniLight3D
 var _creak_t := 14.0
@@ -73,6 +75,7 @@ var _speaker_led: StandardMaterial3D
 var _names := {}
 var _hint_t := 0.0
 var _drip_t := 6.0
+var _scare_t := 30.0
 
 
 func _ready() -> void:
@@ -95,6 +98,8 @@ func _ready() -> void:
 	add_child(hud)
 	hud.closed.connect(_drop_paper)
 	_update_objective()
+	if not get_tree().root.has_meta("shots"):
+		_fade_in()
 
 	multiplayer.peer_disconnected.connect(_on_peer_left)
 
@@ -151,6 +156,22 @@ func _check_start() -> void:
 		})
 	get_tree().create_timer(2.5).timeout.connect(func() -> void:
 		_say.rpc("أهلاً بكم في SHARED MIND. الحاجز الزجاجي يفصل بينكم... لكن عقولكم يجب أن تعمل كعقل واحد. تحدّثوا مع بعضكم."))
+
+
+## ظهور تدريجي من العتمة عند بدء اللعبة
+func _fade_in() -> void:
+	var layer := CanvasLayer.new()
+	layer.layer = 100
+	add_child(layer)
+	var black := ColorRect.new()
+	black.color = Color.BLACK
+	black.set_anchors_preset(Control.PRESET_FULL_RECT)
+	black.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	layer.add_child(black)
+	var t := create_tween()
+	t.tween_interval(0.35)
+	t.tween_property(black, "color:a", 0.0, 2.2)
+	t.tween_callback(layer.queue_free)
 
 
 func _spawn_player(data: Variant) -> Node:
@@ -462,6 +483,11 @@ func _on_state(key: String, value: Variant, quiet: bool) -> void:
 				_exit_sign_mat.emission_energy_multiplier = 3.0
 				_status_mat.albedo_color = Color(0.1, 0.9, 0.3)
 				_status_mat.emission = Color(0.1, 0.9, 0.3)
+				if _status_label:
+					_status_label.text = "مفتوح"
+					_status_label.modulate = Color(0.4, 1.0, 0.55)
+				if _exit_light:
+					_exit_light.light_energy = 0.7
 				if not quiet:
 					App.sfx_at("door", self, Vector3(-3.5, 1.2, -4.0), 4.0)
 		"done":
@@ -494,6 +520,95 @@ func _power_visuals(animate: bool) -> void:
 	t.tween_property(tg, "position:y", -0.06 + 0.028, 0.18 if animate else 0.01)
 	if animate:
 		App.sfx_at("lever", self, tg.global_position, -8.0)
+
+
+## باب خروج طوارئ حديدي: لوح مفصلي، نافذة زجاج مسلّح، قضيب دفع أحمر، مفصلات،
+## ذراع إغلاق، لوحة LED للحالة ولافتة «مخرج» مضيئة فوق الباب.
+func _build_exit_door() -> void:
+	var paint := Build.mat("metal_green")
+	var dark := Build.mat("metal_dark")
+	var alu := Build.mat("aluminum")
+	_exit_pivot = Node3D.new()
+	_exit_pivot.position = Vector3(-4.05, 0, -4.02)
+	add_child(_exit_pivot)
+	var door := Build.box(_exit_pivot, Vector3(1.1, 2.18, 0.06), Vector3(0.55, 1.09, 0), paint)
+	var door_body: StaticBody3D = door.get_child(0)
+	door_body.set_meta("iid", "exit")
+	door_body.collision_layer = 3
+	var z0 := 0.032
+	# حشوة غائرة سفلية
+	var panel := StandardMaterial3D.new()
+	panel.albedo_color = Color(0.2, 0.3, 0.24)
+	panel.roughness = 0.65
+	panel.metallic = 0.1
+	Build.box(_exit_pivot, Vector3(0.86, 0.5, 0.006), Vector3(0.55, 0.68, z0), panel, false)
+	Build.box(_exit_pivot, Vector3(0.86, 0.012, 0.01), Vector3(0.55, 0.93, z0), alu, false)
+	Build.box(_exit_pivot, Vector3(0.86, 0.012, 0.01), Vector3(0.55, 0.43, z0), alu, false)
+	# صفيحة حماية من الركل
+	Build.box(_exit_pivot, Vector3(0.98, 0.22, 0.008), Vector3(0.55, 0.12, z0 + 0.003), alu, false)
+	# نافذة زجاج مسلّح (شبكة أسلاك)
+	Build.box(_exit_pivot, Vector3(0.36, 0.62, 0.012), Vector3(0.55, 1.65, z0 + 0.003), dark, false)
+	var wired := StandardMaterial3D.new()
+	wired.albedo_color = Color(0.14, 0.2, 0.22)
+	wired.metallic = 0.3
+	wired.roughness = 0.1
+	Build.box(_exit_pivot, Vector3(0.28, 0.54, 0.004), Vector3(0.55, 1.65, z0 + 0.011), wired, false)
+	var wire := StandardMaterial3D.new()
+	wire.albedo_color = Color(0.55, 0.57, 0.55)
+	wire.metallic = 0.4
+	wire.roughness = 0.4
+	for wx in [-0.09, 0.0, 0.09]:
+		Build.box(_exit_pivot, Vector3(0.004, 0.54, 0.002), Vector3(0.55 + wx, 1.65, z0 + 0.014), wire, false)
+	for wy in [-0.2, -0.1, 0.0, 0.1, 0.2]:
+		Build.box(_exit_pivot, Vector3(0.28, 0.004, 0.002), Vector3(0.55, 1.65 + wy, z0 + 0.014), wire, false)
+	# قضيب الدفع (Panic bar)
+	for bx in [0.15, 0.95]:
+		Build.box(_exit_pivot, Vector3(0.06, 0.1, 0.02), Vector3(bx, 1.05, z0 + 0.01), alu, false)
+		Build.box(_exit_pivot, Vector3(0.035, 0.035, 0.05), Vector3(bx, 1.05, z0 + 0.04), dark, false)
+	Build.cyl(_exit_pivot, 0.022, 0.86, Vector3(0.55, 1.05, z0 + 0.07), Build.mat("red_plastic"), Vector3(0, 0, 90))
+	Props.sign_plate(_exit_pivot, "ادفع", Vector3(0.55, 1.26, z0 + 0.006), Vector2(0.3, 0.07),
+		Color(0.7, 0.07, 0.05), Color(0.96, 0.94, 0.9), 34)
+	# مفصّلات (على حافة التعليق) وحافة القفل
+	for hy in [0.3, 1.1, 1.9]:
+		Build.cyl(_exit_pivot, 0.02, 0.16, Vector3(0.012, hy, 0.034), dark)
+	Build.box(_exit_pivot, Vector3(0.02, 2.14, 0.07), Vector3(1.09, 1.09, 0.0), alu, false)
+	# ذراع إغلاق هيدروليكي أعلى الباب
+	Build.box(_exit_pivot, Vector3(0.3, 0.07, 0.07), Vector3(0.3, 2.1, 0.075), dark, false)
+	Build.box(_exit_pivot, Vector3(0.36, 0.016, 0.016), Vector3(0.68, 2.12, 0.07), dark, false, Vector3(0, 0, 6))
+
+	# إطار الباب وعتبة معدنية
+	Build.box(self, Vector3(0.08, 2.24, 0.26), Vector3(-4.12, 1.12, -4.1), dark, false)
+	Build.box(self, Vector3(0.08, 2.24, 0.26), Vector3(-2.88, 1.12, -4.1), dark, false)
+	Build.box(self, Vector3(1.32, 0.08, 0.26), Vector3(-3.5, 2.22, -4.1), dark, false)
+	Build.box(self, Vector3(1.2, 0.02, 0.26), Vector3(-3.5, 0.01, -4.1), alu, false)
+
+	# لافتة «مخرج» مضيئة فوق الباب
+	Build.box(self, Vector3(0.64, 0.2, 0.07), Vector3(-3.5, 2.56, -3.955), dark, false)
+	_exit_sign_mat = Build.emissive(Color(0.1, 0.85, 0.3), 1.2)
+	Build.box(self, Vector3(0.58, 0.15, 0.004), Vector3(-3.5, 2.56, -3.918), _exit_sign_mat, false)
+	Build.label3d(self, "مخرج", Vector3(-3.5, 2.56, -3.914), 52, Color(0.02, 0.1, 0.04))
+
+	# لوحة حالة (LED) بجانب الباب: أحمر = مقفل، أخضر = مفتوح
+	Build.box(self, Vector3(0.13, 0.26, 0.03), Vector3(-2.7, 1.4, -3.985), dark, false)
+	_status_mat = Build.emissive(Color(0.9, 0.15, 0.1), 2.0)
+	Build.cyl(self, 0.017, 0.012, Vector3(-2.7, 1.47, -3.966), _status_mat, Vector3(90, 0, 0))
+	_status_label = Build.label3d(self, "مقفل", Vector3(-2.7, 1.38, -3.968), 26, Color(0.8, 0.5, 0.45))
+	_exit_light = OmniLight3D.new()
+	_exit_light.position = Vector3(-3.5, 2.2, -3.6)
+	_exit_light.light_color = Color(0.3, 1.0, 0.5)
+	_exit_light.light_energy = 0.0
+	_exit_light.omni_range = 3.2
+	add_child(_exit_light)
+
+	# إضاءة الممر خلف الباب (خافتة): بدونها يصبح الممر أسود تماماً
+	Build.box(self, Vector3(0.9, 0.05, 0.16), Vector3(-3.5, 2.17, -5.6), Build.mat("metal"), false)
+	Build.box(self, Vector3(0.8, 0.02, 0.1), Vector3(-3.5, 2.14, -5.6), Build.emissive(Color(0.8, 0.9, 1.0), 1.5), false)
+	var corridor := OmniLight3D.new()
+	corridor.position = Vector3(-3.5, 1.95, -5.6)
+	corridor.light_color = Color(0.8, 0.9, 1.0)
+	corridor.light_energy = 0.45
+	corridor.omni_range = 4.2
+	add_child(corridor)
 
 
 func _update_lamps() -> void:
@@ -619,6 +734,15 @@ func _process(delta: float) -> void:
 	if _drip_t <= 0.0:
 		_drip_t = randf_range(7.0, 18.0)
 		App.sfx_at("drip", self, Vector3(randf_range(-5.0, 5.0), 2.4, randf_range(-3.0, 3.0)), -12.0)
+	# أحداث مرعبة نادرة: همس، ضربة بعيدة، رنين معدني من خلف الجدران
+	_scare_t -= delta
+	if _scare_t <= 0.0:
+		_scare_t = randf_range(22.0, 48.0)
+		var ids := ["whisper", "far_thump", "far_clang", "whisper"]
+		var pick: String = ids[randi() % ids.size()]
+		var side := -1.0 if randf() < 0.5 else 1.0
+		App.sfx_at(pick, self, Vector3(side * randf_range(5.0, 6.5), 1.6, randf_range(-3.0, 3.0)),
+			-9.0 if pick == "whisper" else -7.0)
 	# مراوح التهوية وكاميرات المراقبة والساعة
 	for fan: Node3D in _fans:
 		fan.rotation.z -= delta * 3.2
@@ -666,6 +790,8 @@ func _build_environment() -> void:
 	env.fog_enabled = true
 	env.fog_light_color = Color(0.2, 0.22, 0.25)
 	env.fog_density = 0.012
+	if App.quality > 0:
+		RenderingServer.positional_soft_shadow_filter_set_quality(RenderingServer.SHADOW_QUALITY_SOFT_MEDIUM)
 	env.glow_enabled = App.quality > 0
 	env.glow_intensity = 0.6
 	env.glow_bloom = 0.05
@@ -732,18 +858,6 @@ func _build_room() -> void:
 	Props.sign_plate(self, "الغرفة 2 — قريباً", Vector3(-3.5, 2.2, -6.93), Vector2(1.1, 0.24),
 		Color(0.09, 0.1, 0.11), Color(0.9, 0.9, 0.85), 52)
 
-	var exit_root := Node3D.new()
-	exit_root.position = Vector3(-3.5, 0, -4.3)
-	add_child(exit_root)
-	_exit_sign_mat = Build.emissive(Color(0.1, 0.9, 0.3), 0.3)
-	Build.box(exit_root, Vector3(0.5, 0.18, 0.06), Vector3(0, 2.05, -2.7), _exit_sign_mat, false)
-	var exit_light := OmniLight3D.new()
-	exit_light.position = Vector3(-3.5, 1.9, -6.6)
-	exit_light.light_color = Color(0.2, 1.0, 0.4)
-	exit_light.light_energy = 0.6
-	exit_light.omni_range = 3.5
-	add_child(exit_light)
-
 	# منطقة النهاية
 	var area := Area3D.new()
 	area.position = Vector3(-3.5, 1.0, -6.0)
@@ -756,28 +870,7 @@ func _build_room() -> void:
 	area.body_entered.connect(_on_exit_body)
 	add_child(area)
 
-	# باب الخروج الحديدي (مفصّلة عند x = -4.05)
-	_exit_pivot = Node3D.new()
-	_exit_pivot.position = Vector3(-4.05, 0, -4.02)
-	add_child(_exit_pivot)
-	var door := Build.box(_exit_pivot, Vector3(1.1, 2.18, 0.06), Vector3(0.55, 1.09, 0), Build.mat("metal_green"))
-	var door_body: StaticBody3D = door.get_child(0)
-	door_body.set_meta("iid", "exit")
-	door_body.collision_layer = 3
-	Build.box(_exit_pivot, Vector3(0.7, 0.05, 0.06), Vector3(0.55, 1.05, 0.06), Build.mat("metal"), false)
-	Build.box(_exit_pivot, Vector3(0.12, 0.2, 0.05), Vector3(1.0, 1.05, 0.05), Build.mat("metal_dark"), false)
-	Build.label3d(_exit_pivot, "مخرج", Vector3(0.55, 1.6, 0.035), 56, Color(0.95, 0.92, 0.85), Vector3.ZERO, true)
-	Build.box(_exit_pivot, Vector3(1.06, 0.1, 0.004), Vector3(0.55, 0.14, 0.032), Build.mat("yellow"), false)
-	Build.box(_exit_pivot, Vector3(1.06, 0.1, 0.004), Vector3(0.55, 1.2, 0.032), Build.mat("yellow"), false)
-	# إطار الباب
-	var frame := Build.mat("metal_dark")
-	Build.box(self, Vector3(0.08, 2.24, 0.26), Vector3(-4.12, 1.12, -4.1), frame, false)
-	Build.box(self, Vector3(0.08, 2.24, 0.26), Vector3(-2.88, 1.12, -4.1), frame, false)
-	Build.box(self, Vector3(1.32, 0.08, 0.26), Vector3(-3.5, 2.22, -4.1), frame, false)
-
-	# مصباح حالة فوق باب الخروج (أحمر = مقفل، أخضر = مفتوح)
-	_status_mat = Build.emissive(Color(0.9, 0.15, 0.1), 2.0)
-	Build.sphere(self, 0.06, Vector3(-3.5, 2.45, -3.97), _status_mat)
+	_build_exit_door()
 
 	# إضاءة السقف (نيون)
 	var spots := [Vector3(-3.0, 0, -1.6), Vector3(-3.0, 0, 1.9), Vector3(3.0, 0, -1.6), Vector3(3.0, 0, 1.9)]
@@ -795,6 +888,7 @@ func _build_room() -> void:
 		l.light_color = Color(1.0, 0.9, 0.75)
 		l.light_volumetric_fog_energy = 0.8
 		l.shadow_enabled = App.quality > 0 and (i == 0 or i == 2)
+		l.shadow_blur = 1.8
 		add_child(l)
 		if i == 3:
 			_flicker_light = l
@@ -1087,10 +1181,11 @@ func _build_decor() -> void:
 	Props.fire_alarm(_wall_root(Vector3(-2.2, 1.3, -3.995), 0))
 	for sp in [Vector3(-1.5, 2.999, -2.4), Vector3(1.5, 2.999, -2.4), Vector3(-1.5, 2.999, 2.6), Vector3(1.5, 2.999, 2.6)]:
 		Props.sprinkler(self, sp)
-	# خطوط أمان صفراء على الأرض على جانبي الحاجز الزجاجي
-	for lx in [-0.55, 0.55]:
-		Build.box(self, Vector3(0.06, 0.004, 5.6), Vector3(lx, 0.002, -1.2), Build.mat("yellow"), false)
-		Build.box(self, Vector3(0.06, 0.004, 0.95), Vector3(lx, 0.002, 3.5), Build.mat("yellow"), false)
+	# شريط تحذير أسود/أصفر عند أسفل الجدار الفاصل (منطقة ممنوع التخزين) وعلى مسار الباب المنزلق
+	for tx in [-0.2, 0.2]:
+		Build.tape(self, Vector3(tx, 0.011, -1.2), 5.6, 0.1)
+		Build.tape(self, Vector3(tx, 0.011, 3.5), 1.0, 0.1)
+	Build.tape(self, Vector3(0.0, 0.011, 2.3), 1.4, 0.12)
 
 	# سلة مهملات ومعدات مختبر
 	if not Build.model(self, "trash", Vector3(-0.6, 0, 3.6), 0.0, Vector3(0.4, 0.55, 0.4), true):

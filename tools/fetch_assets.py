@@ -30,6 +30,26 @@ MODELS = {
     "cart": ["industrial_storage_cart"],
     "notepads": ["office_notepads"],
     "lamp": ["desk_lamp", "lamp"],
+    "tv": ["television_01", "television", "crt"],
+    "crate": ["wooden_crate_02", "wooden_crate_01", "wooden_crate"],
+    "barrel": ["barrel_01", "barrel"],
+    "locker": ["metal_locker", "locker", "metal_cabinet"],
+    "radio": ["boombox", "radio"],
+    "stool": ["wooden_stool_01", "stool"],
+    "bottle": ["brass_vase_01", "wine_bottle", "bottle"],
+    "phone": ["rotary_telephone", "telephone", "phone"],
+    "fan": ["industrial_fan", "desk_fan"],
+}
+
+# شخصيات بشرية واقعية (أفاتارات مبنية من صور حقيقية). تُحمَّل أثناء البناء ولا تُرفع إلى المستودع.
+# الترخيص: للاستخدام غير التجاري (CC BY-NC / شروط Ready Player Me / Avaturn / AvatarSDK).
+TH = "https://raw.githubusercontent.com/met4citizen/TalkingHead/1563de184c19b310de4b636664d5835e2c74dbba/avatars/"
+TJ = "https://raw.githubusercontent.com/mrdoob/three.js/0e5031993fafa522200cfee7dc6a177009c96198/examples/models/gltf/"
+CHARACTERS = {
+    0: TH + "avatarsdk.glb",       # عمر
+    1: TH + "avaturn.glb",         # ليلى
+    2: TJ + "readyplayer.me.glb",  # يوسف
+    3: TH + "brunette.glb",        # مريم
 }
 
 
@@ -118,6 +138,27 @@ def main():
         except Exception as e:
             print("model", slot, "failed:", e)
     print("Poly Haven assets:", json.dumps(report, indent=1))
+    fetch_characters()
+
+
+def fetch_characters():
+    ok = {}
+    for idx, url in CHARACTERS.items():
+        path = f"assets/characters/{idx}.glb"
+        for attempt in range(3):
+            try:
+                download(url, path)
+                with open(path, "rb") as f:
+                    head = f.read(4)
+                if head != b"glTF" or os.path.getsize(path) < 100_000:
+                    raise ValueError("not a valid glb")
+                ok[idx] = os.path.getsize(path)
+                break
+            except Exception as e:
+                print("character", idx, "attempt", attempt + 1, "failed:", e)
+                if os.path.exists(path):
+                    os.remove(path)
+    print("Characters:", json.dumps(ok))
 
 
 if __name__ == "__main__":

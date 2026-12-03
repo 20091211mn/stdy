@@ -201,4 +201,5 @@ func start_game() -> void:
 
 @rpc("authority", "reliable", "call_local")
 func _load_game() -> void:
+	App.sfx("start", -1.0)
 	get_tree().change_scene_to_file("res://scenes/game.tscn")

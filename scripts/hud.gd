@@ -13,6 +13,9 @@ var _objective: Label
 var _intercom: PanelContainer
 var _intercom_label: Label
 var _intercom_time := 0.0
+var _intercom_dot: Label
+var _wave
+var _say_prog := 0.0
 var _held: Label
 var _tip: Label
 var _tip_time := 0.0
@@ -22,6 +25,45 @@ var _overlay_box: VBoxContainer
 var _pause: Control
 var _crosshair: Control
 signal closed
+
+
+## شريط موجة صوتية يتحرك أثناء «إرسال» رسالة المشرف
+class WaveStrip extends Control:
+	var level := 0.0
+	var _bars := PackedFloat32Array()
+	var _t := 0.0
+
+	func _ready() -> void:
+		custom_minimum_size = Vector2(0, 22)
+		_bars.resize(40)
+
+	func _process(delta: float) -> void:
+		_t += delta
+		for i in _bars.size():
+			var target := level * (0.2 + 0.8 * absf(sin(_t * 9.0 + i * 1.7) * cos(_t * 5.3 + i * 0.9)))
+			_bars[i] = lerpf(_bars[i], target, minf(1.0, delta * 18.0))
+		queue_redraw()
+
+	func _draw() -> void:
+		var n := _bars.size()
+		if n == 0:
+			return
+		var w := size.x / n
+		for i in n:
+			var h := maxf(2.0, _bars[i] * size.y)
+			draw_rect(Rect2(i * w + w * 0.3, (size.y - h) * 0.5, w * 0.4, h), Color(0.4, 0.82, 0.95, 0.85))
+
+
+## مؤشر قوة الإشارة (4 أعمدة)
+class SignalBars extends Control:
+	func _draw() -> void:
+		for i in 4:
+			var h := size.y * (0.3 + 0.7 * i / 3.0)
+			var c := Color(0.5, 0.9, 0.6, 0.9) if i < 3 or int(Time.get_ticks_msec() / 500) % 2 == 0 else Color(0.5, 0.9, 0.6, 0.25)
+			draw_rect(Rect2(i * 7.0, size.y - h, 4.0, h), c)
+
+	func _process(_d: float) -> void:
+		queue_redraw()
 
 
 class SymbolStrip extends Control:
@@ -111,23 +153,65 @@ func _ready() -> void:
 
 	_intercom = PanelContainer.new()
 	var sb := StyleBoxFlat.new()
-	sb.bg_color = Color(0.06, 0.1, 0.14, 0.85)
-	sb.border_color = App.ACCENT
-	sb.border_width_right = 5
-	sb.set_content_margin_all(16)
-	sb.set_corner_radius_all(2)
+	sb.bg_color = Color(0.035, 0.045, 0.055, 0.9)
+	sb.border_color = Color(0.3, 0.34, 0.38, 0.9)
+	sb.set_border_width_all(1)
+	sb.set_corner_radius_all(3)
+	sb.content_margin_left = 16
+	sb.content_margin_right = 16
+	sb.content_margin_top = 10
+	sb.content_margin_bottom = 10
+	sb.shadow_color = Color(0, 0, 0, 0.5)
+	sb.shadow_size = 12
 	_intercom.add_theme_stylebox_override("panel", sb)
 	_intercom.set_anchors_and_offsets_preset(Control.PRESET_CENTER_TOP)
 	_intercom.offset_top = 70
-	_intercom.offset_left = -420
-	_intercom.offset_right = 420
+	_intercom.offset_left = -400
+	_intercom.offset_right = 400
 	_intercom.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_intercom.modulate.a = 0.0
+	var vb := VBoxContainer.new()
+	vb.add_theme_constant_override("separation", 6)
+	_intercom.add_child(vb)
+	var accent := ColorRect.new()
+	accent.color = App.ACCENT
+	accent.custom_minimum_size = Vector2(0, 3)
+	vb.add_child(accent)
+	var head := HBoxContainer.new()
+	head.add_theme_constant_override("separation", 10)
+	vb.add_child(head)
+	_intercom_dot = Label.new()
+	_intercom_dot.text = "●"
+	_intercom_dot.add_theme_font_size_override("font_size", 16)
+	_intercom_dot.add_theme_color_override("font_color", Color(0.9, 0.2, 0.15))
+	head.add_child(_intercom_dot)
+	var title := Label.new()
+	title.text = "المشرف  ·  بث داخلي"
+	title.add_theme_font_size_override("font_size", 17)
+	title.add_theme_color_override("font_color", Color(0.62, 0.68, 0.74))
+	head.add_child(title)
+	var spacer := Control.new()
+	spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	head.add_child(spacer)
+	var sig := SignalBars.new()
+	sig.custom_minimum_size = Vector2(28, 16)
+	head.add_child(sig)
+	var chan := Label.new()
+	chan.text = "\u2066CH-01\u2069"
+	chan.add_theme_font_size_override("font_size", 15)
+	chan.add_theme_color_override("font_color", Color(0.5, 0.55, 0.6))
+	head.add_child(chan)
+	var sep := ColorRect.new()
+	sep.color = Color(1, 1, 1, 0.1)
+	sep.custom_minimum_size = Vector2(0, 1)
+	vb.add_child(sep)
 	_intercom_label = Label.new()
 	_intercom_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_intercom_label.add_theme_font_size_override("font_size", 24)
+	_intercom_label.add_theme_font_size_override("font_size", 23)
 	_intercom_label.add_theme_color_override("font_color", Color(0.92, 0.97, 1.0))
-	_intercom.add_child(_intercom_label)
+	vb.add_child(_intercom_label)
+	_wave = WaveStrip.new()
+	vb.add_child(_wave)
 	_root.add_child(_intercom)
 
 	var pause_btn := Button.new()
@@ -248,8 +332,10 @@ func say(text: String) -> void:
 
 func _show_say(text: String) -> void:
 	_intercom_label.text = text
-	_intercom_time = 4.0 + text.length() * 0.06
-	App.sfx("ok", -8.0)
+	_intercom_label.visible_characters = 0
+	_say_prog = 0.0
+	_intercom_time = 3.5 + text.length() * 0.085
+	App.sfx("static", -8.0)
 
 
 func show_tip(text: String, seconds := 8.0) -> void:
@@ -261,8 +347,15 @@ func _process(delta: float) -> void:
 	if _intercom_time > 0.0:
 		_intercom_time -= delta
 		_intercom.modulate.a = lerpf(_intercom.modulate.a, 1.0, delta * 6.0)
+		var total := _intercom_label.text.length()
+		_say_prog += delta * 38.0
+		var typing := _say_prog < total
+		_intercom_label.visible_characters = int(_say_prog) if typing else -1
+		_wave.level = 1.0 if typing else 0.0
+		_intercom_dot.modulate.a = 1.0 if int(Time.get_ticks_msec() / 450) % 2 == 0 else 0.35
 	else:
 		_intercom.modulate.a = lerpf(_intercom.modulate.a, 0.0, delta * 3.0)
+		_wave.level = 0.0
 		if not _say_queue.is_empty():
 			_show_say(_say_queue.pop_front())
 	if _tip_time > 0.0:

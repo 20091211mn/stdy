@@ -1,6 +1,16 @@
 extends Node3D
-## مجسّم الشخصية. يحمّل نموذجاً واقعياً من assets/characters/<رقم>.glb إن وُجد،
-## وإلا يبني جسماً بشرياً بديلاً بنسب حقيقية (1.75م) مع حركة مشي.
+## مجسّم الشخصية. يحمّل أفاتاراً بشرياً واقعياً من assets/characters/<رقم>.glb (يُحمَّل أثناء البناء)،
+## ويحرّك عظامه برمجياً (وقوف/مشي) دون الحاجة إلى ملفات حركة. وإن لم يتوفر النموذج
+## يبني جسماً بشرياً بديلاً بنسب حقيقية (1.75م).
+
+## إعداد كل أفاتار: طوله في الملف "h" والطول المطلوب "want"، ما يُخفى، وتبديل ألوان بعض الملابس
+const AVATARS := {
+	0: {"h": 1.815, "want": 1.80, "hide": [], "tint": {"outfit_top": Color(0.2, 0.27, 0.33)}},
+	1: {"h": 1.873, "want": 1.70, "hide": [], "tint": {}},
+	2: {"h": 1.80, "want": 1.78, "hide": ["headwear"],
+		"tint": {"outfit_top": Color(0.17, 0.19, 0.23), "outfit_bottom": Color(0.09, 0.09, 0.11)}},
+	3: {"h": 1.766, "want": 1.66, "hide": [], "tint": {}},
+}
 
 const LOOKS := [
 	{"skin": Color(0.72, 0.53, 0.4), "hair": Color(0.05, 0.04, 0.035), "top": Color(0.38, 0.39, 0.41),
@@ -19,32 +29,58 @@ var _sh_l: Node3D
 var _sh_r: Node3D
 var _torso: Node3D
 var _phase := 0.0
-var _anim: AnimationPlayer
-var _custom := false
+var _avatar := false
 var _meshes: Array[GeometryInstance3D] = []
+
+# --- أفاتار GLB ---
+var _holder: Node3D
+var _skel: Skeleton3D
+var _bones := {}
+var _rig_ok := false
+var _fwd := 1.0 # اتجاه نظر النموذج على محور Z في فضاء الهيكل
+var _hips_pos := Vector3.ZERO
+var _arm_info := {}
+var _t := 0.0
 
 
 func setup(char_index: int) -> void:
 	var path := "res://assets/characters/%d.glb" % char_index
 	if ResourceLoader.exists(path):
-		var scene: PackedScene = load(path)
-		var inst := scene.instantiate()
-		add_child(inst)
-		var n3 := inst as Node3D
-		if n3:
-			n3.rotation_degrees.y = 180.0 # نماذج Mixamo تنظر نحو +Z
-		_anim = _find_anim(inst)
-		_custom = true
-		_collect(inst)
-		return
+		var scene := load(path) as PackedScene
+		if scene:
+			var inst := scene.instantiate()
+			if inst is Node3D and _setup_avatar(inst as Node3D, char_index):
+				return
+			inst.queue_free()
 	_build(LOOKS[char_index % LOOKS.size()])
 
 
-func _find_anim(n: Node) -> AnimationPlayer:
-	if n is AnimationPlayer:
+func _setup_avatar(inst: Node3D, idx: int) -> bool:
+	var cfg: Dictionary = AVATARS.get(idx, {"h": 1.8, "want": 1.75, "hide": [], "tint": {}})
+	_holder = Node3D.new()
+	_holder.name = "Holder"
+	add_child(_holder)
+	_holder.add_child(inst)
+	_skel = _find_skel(inst)
+	if _skel == null:
+		_holder.queue_free()
+		_holder = null
+		return false
+	_collect(inst)
+	_dress(inst, cfg)
+	_rig_ok = _init_rig()
+	_holder.scale = Vector3.ONE * (float(cfg["want"]) / float(cfg["h"]))
+	if _fwd > 0.0:
+		_holder.rotation.y = PI # النموذج ينظر نحو +Z بينما اللاعب نحو -Z
+	_avatar = true
+	return true
+
+
+func _find_skel(n: Node) -> Skeleton3D:
+	if n is Skeleton3D:
 		return n
 	for c in n.get_children():
-		var r := _find_anim(c)
+		var r := _find_skel(c)
 		if r:
 			return r
 	return null
@@ -57,26 +93,145 @@ func _collect(n: Node) -> void:
 		_collect(c)
 
 
+func _dress(n: Node, cfg: Dictionary) -> void:
+	if n is MeshInstance3D:
+		var mi := n as MeshInstance3D
+		var nm := str(mi.name).to_lower()
+		for h in cfg["hide"]:
+			if nm.contains(str(h)):
+				mi.visible = false
+				mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		var tint: Dictionary = cfg["tint"]
+		for key in tint.keys():
+			if nm.contains(str(key)):
+				var m := StandardMaterial3D.new()
+				m.albedo_color = tint[key]
+				m.roughness = 0.88
+				mi.material_override = m
+	for c in n.get_children():
+		_dress(c, cfg)
+
+
+func _bone_key(n: String) -> String:
+	var s := n.to_lower()
+	for pre in ["mixamorig:", "mixamorig_", "mixamorig"]:
+		if s.begins_with(pre):
+			s = s.substr(pre.length())
+			break
+	return s.replace("_", "").replace(".", "").replace(":", "").replace(" ", "")
+
+
+func _rest(i: int) -> Transform3D:
+	return _skel.get_bone_global_rest(i)
+
+
+func _init_rig() -> bool:
+	for i in _skel.get_bone_count():
+		_bones[_bone_key(_skel.get_bone_name(i))] = i
+	for k in ["hips", "leftupleg", "leftleg", "leftfoot", "rightupleg", "rightleg", "rightfoot",
+			"leftarm", "leftforearm", "lefthand", "rightarm", "rightforearm", "righthand"]:
+		if not _bones.has(k):
+			return false
+	_skel.reset_bone_poses()
+	_hips_pos = _skel.get_bone_rest(int(_bones["hips"])).origin
+	# اتجاه النظر: أصابع القدم أمام الكاحل
+	var toe := -1
+	for tk in ["lefttoebase", "lefttoe", "lefttoes"]:
+		if _bones.has(tk):
+			toe = int(_bones[tk])
+			break
+	if toe >= 0:
+		var dz := _rest(toe).origin.z - _rest(int(_bones["leftfoot"])).origin.z
+		_fwd = 1.0 if dz >= 0.0 else -1.0
+	var hips_x := _rest(int(_bones["hips"])).origin.x
+	for side in ["left", "right"]:
+		var a := int(_bones[side + "arm"])
+		var f := int(_bones[side + "forearm"])
+		var h := int(_bones[side + "hand"])
+		var sx := signf(_rest(a).origin.x - hips_x)
+		if sx == 0.0:
+			sx = 1.0
+		_arm_info[side] = {
+			"sx": sx,
+			"d_arm": (_rest(f).origin - _rest(a).origin).normalized(),
+			"d_fore": (_rest(h).origin - _rest(f).origin).normalized(),
+		}
+	return true
+
+
 ## للاعب المحلي: يظهر ظله فقط (منظور الشخص الأول)
 func shadow_only() -> void:
 	for m in _meshes:
 		m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY
 
 
+func _rotx(theta: float) -> Quaternion:
+	# theta موجب = تحريك الطرف نحو الخلف (بعكس اتجاه نظر النموذج)
+	return Quaternion(Vector3.RIGHT, theta * _fwd)
+
+
+func _set_global(i: int, b: Basis) -> void:
+	var p := _skel.get_bone_parent(i)
+	var pb := Basis.IDENTITY
+	if p >= 0:
+		pb = _skel.get_bone_global_pose(p).basis.orthonormalized()
+	var lb := pb.inverse() * b.orthonormalized()
+	_skel.set_bone_pose_rotation(i, lb.get_rotation_quaternion())
+
+
+func _pose_leg(side: String, theta: float, flex: float) -> void:
+	var u := int(_bones[side + "upleg"])
+	var l := int(_bones[side + "leg"])
+	var f := int(_bones[side + "foot"])
+	_set_global(u, Basis(_rotx(theta)) * _rest(u).basis)
+	_set_global(l, Basis(_rotx(theta + flex)) * _rest(l).basis)
+	_set_global(f, Basis(_rotx(theta * 0.15)) * _rest(f).basis) # القدم شبه مسطحة
+
+
+func _pose_arm(side: String, swing: float, bend: float) -> void:
+	var info: Dictionary = _arm_info[side]
+	var a := int(_bones[side + "arm"])
+	var f := int(_bones[side + "forearm"])
+	var sx: float = info["sx"]
+	var d_arm: Vector3 = info["d_arm"]
+	var d_fore: Vector3 = info["d_fore"]
+	# إنزال الذراع من وضع الحرف T إلى جانب الجسم
+	var down := Vector3(sx * 0.13, -1.0, _fwd * 0.04).normalized()
+	var q_arm := _rotx(swing) * Quaternion(d_arm, down)
+	_set_global(a, Basis(q_arm) * _rest(a).basis)
+	# ثني المرفق قليلاً نحو الأمام
+	var d1 := q_arm * d_fore
+	var target := Vector3(sx * 0.06, -0.8, _fwd * 0.6).normalized()
+	var mid := d1.slerp(target, clampf(bend, 0.0, 1.0)).normalized()
+	var q_el := Quaternion(d1, mid) * q_arm
+	_set_global(f, Basis(q_el) * _rest(f).basis)
+
+
+func _animate_avatar(delta: float, speed: float) -> void:
+	_t += delta
+	var k := clampf(speed / 2.6, 0.0, 1.4)
+	if k > 0.05:
+		_phase += delta * (5.0 + speed * 1.6)
+	else:
+		_phase = lerpf(_phase, roundf(_phase / PI) * PI, delta * 6.0)
+	var sw := sin(_phase)
+	var cw := cos(_phase)
+	var breathe := sin(_t * 1.7)
+	# الورك: ارتفاع خفيف أثناء الخطو وتمايل بسيط
+	var bob := -absf(sw) * 0.022 * k + breathe * 0.0015
+	_skel.set_bone_pose_position(int(_bones["hips"]), _hips_pos + Vector3(0, bob, 0))
+	var th := sw * 0.52 * k
+	_pose_leg("left", th, 0.1 * k + 0.85 * k * maxf(0.0, -cw))
+	_pose_leg("right", -th, 0.1 * k + 0.85 * k * maxf(0.0, cw))
+	var idle := breathe * 0.03
+	_pose_arm("left", -th * 0.8 + idle, 0.45 + 0.25 * k * maxf(0.0, cw))
+	_pose_arm("right", th * 0.8 - idle, 0.45 + 0.25 * k * maxf(0.0, -cw))
+
+
 func animate(delta: float, speed: float) -> void:
-	if _custom:
-		if _anim:
-			var want := ""
-			for a in _anim.get_animation_list():
-				var l := a.to_lower()
-				if speed > 0.3 and (l.contains("walk") or l.contains("run")):
-					want = a
-					break
-				if speed <= 0.3 and l.contains("idle"):
-					want = a
-					break
-			if want != "" and _anim.current_animation != want:
-				_anim.play(want, 0.25)
+	if _avatar:
+		if _rig_ok and is_instance_valid(_skel):
+			_animate_avatar(delta, speed)
 		return
 	var k := clampf(speed / 2.6, 0.0, 1.4)
 	if k > 0.05:
