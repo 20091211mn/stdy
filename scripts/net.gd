@@ -14,6 +14,8 @@ var local_char := 0
 ## id -> {"name": String, "char": int}
 var players := {}
 var solo := false
+## آخر سبب لانقطاع الاتصال، تعرضه القائمة الرئيسية عند العودة إليها
+var last_error := ""
 ## ip -> {"name": String, "count": int, "time": float}
 var found_hosts := {}
 
@@ -132,12 +134,13 @@ func _on_connected() -> void:
 
 func _on_failed() -> void:
 	leave()
-	connection_failed.emit("تعذّر الاتصال بالمضيف. تأكد أنكم على نفس الشبكة وأن العنوان صحيح.")
+	connection_failed.emit("تعذّر الاتصال بالمضيف. تأكدوا أن الجميع على نفس الشبكة وأن العنوان صحيح.")
 
 
 func _on_server_lost() -> void:
 	leave()
-	connection_failed.emit("انقطع الاتصال بالمضيف.")
+	last_error = "انقطع الاتصال بالمضيف."
+	connection_failed.emit(last_error)
 	get_tree().change_scene_to_file("res://scenes/main_menu.tscn")
 
 

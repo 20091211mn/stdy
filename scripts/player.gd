@@ -123,7 +123,7 @@ func _ready() -> void:
 		camera.current = true
 		model.shadow_only()
 		name_tag.visible = false
-		flashlight.shadow_enabled = true
+		flashlight.shadow_enabled = App.quality > 0
 		if not _is_touch():
 			Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 	else:
@@ -143,7 +143,7 @@ func _unhandled_input(event: InputEvent) -> void:
 	if not is_local() or input_locked:
 		return
 	if event is InputEventMouseMotion and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
-		look((event as InputEventMouseMotion).relative * 0.0024)
+		look((event as InputEventMouseMotion).relative * 0.0024 * App.sens)
 	elif event is InputEventMouseButton and event.is_pressed() and not _is_touch():
 		if Input.mouse_mode != Input.MOUSE_MODE_CAPTURED:
 			Input.mouse_mode = Input.MOUSE_MODE_CAPTURED

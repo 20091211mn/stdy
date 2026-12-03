@@ -14,6 +14,9 @@ var _intercom: PanelContainer
 var _intercom_label: Label
 var _intercom_time := 0.0
 var _held: Label
+var _tip: Label
+var _tip_time := 0.0
+var _say_queue: Array = []
 var _overlay: Control
 var _overlay_box: VBoxContainer
 var _pause: Control
@@ -90,6 +93,20 @@ func _ready() -> void:
 	_held.offset_bottom = -300
 	_held.layout_direction = Control.LAYOUT_DIRECTION_LTR
 
+	# تلميح قصير للتحكم يظهر في بداية اللعب
+	_tip = _mk_label(21, Color(0.95, 0.93, 0.85))
+	_tip.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM)
+	_tip.offset_top = -210
+	_tip.offset_bottom = -150
+	_tip.offset_left = -400
+	_tip.offset_right = 400
+	_tip.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_tip.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	var tsb := App.box_style(Color(0.03, 0.03, 0.035, 0.7), 2, Color(1, 1, 1, 0.1), 1)
+	tsb.set_content_margin_all(10)
+	_tip.add_theme_stylebox_override("normal", tsb)
+	_tip.modulate.a = 0.0
+
 	_intercom = PanelContainer.new()
 	var sb := StyleBoxFlat.new()
 	sb.bg_color = Color(0.06, 0.1, 0.14, 0.85)
@@ -135,16 +152,23 @@ func _ready() -> void:
 	pt.add_theme_font_size_override("font_size", 34)
 	pt.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	pbox.add_child(pt)
+	pbox.add_child(App.make_slider("الصوت", 0.0, 1.0, App.volume, func(v: float) -> void:
+		App.set_volume(v)
+		App.save_settings()))
+	pbox.add_child(App.make_slider("حساسية النظر", 0.4, 2.0, App.sens, func(v: float) -> void:
+		App.sens = v
+		App.save_settings()))
 	pbox.add_child(_mk_button("متابعة", toggle_pause))
 	pbox.add_child(_mk_button("مغادرة إلى القائمة", func() -> void:
 		Net.leave()
 		get_tree().change_scene_to_file("res://scenes/main_menu.tscn")))
-	var tip := Label.new()
-	tip.text = "الكمبيوتر: WASD للحركة، الفأرة للنظر، E للتفاعل، Shift للجري"
-	tip.add_theme_font_size_override("font_size", 16)
-	tip.add_theme_color_override("font_color", Color(0.6, 0.6, 0.6))
-	tip.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	pbox.add_child(tip)
+	if not DisplayServer.is_touchscreen_available():
+		var tip := Label.new()
+		tip.text = "WASD للحركة، الفأرة للنظر، E أو النقر للتفاعل، Shift للجري، Esc للإيقاف"
+		tip.add_theme_font_size_override("font_size", 16)
+		tip.add_theme_color_override("font_color", Color(0.6, 0.6, 0.6))
+		tip.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		pbox.add_child(tip)
 
 
 func _mk_label(size: int, color: Color) -> Label:
@@ -212,10 +236,23 @@ func set_held(text: String) -> void:
 	_held.text = text
 
 
+## رسائل المشرف تُعرض بالتتابع حتى لا تمحو إحداها الأخرى
 func say(text: String) -> void:
+	if _intercom_time > 1.0:
+		_say_queue.append(text)
+		return
+	_show_say(text)
+
+
+func _show_say(text: String) -> void:
 	_intercom_label.text = text
 	_intercom_time = 4.0 + text.length() * 0.06
 	App.sfx("ok", -8.0)
+
+
+func show_tip(text: String, seconds := 8.0) -> void:
+	_tip.text = text
+	_tip_time = seconds
 
 
 func _process(delta: float) -> void:
@@ -224,10 +261,21 @@ func _process(delta: float) -> void:
 		_intercom.modulate.a = lerpf(_intercom.modulate.a, 1.0, delta * 6.0)
 	else:
 		_intercom.modulate.a = lerpf(_intercom.modulate.a, 0.0, delta * 3.0)
+		if not _say_queue.is_empty():
+			_show_say(_say_queue.pop_front())
+	if _tip_time > 0.0:
+		_tip_time -= delta
+		_tip.modulate.a = lerpf(_tip.modulate.a, 0.0 if is_blocking() else 1.0, delta * 5.0)
+	else:
+		_tip.modulate.a = lerpf(_tip.modulate.a, 0.0, delta * 4.0)
 
 
 func is_blocking() -> bool:
 	return _overlay.visible or _pause.visible
+
+
+func is_overlay_open() -> bool:
+	return _overlay.visible
 
 
 func _set_blocking(on: bool) -> void:
@@ -267,7 +315,7 @@ func _open_overlay(paper: bool) -> VBoxContainer:
 
 func _hint() -> Label:
 	var l := Label.new()
-	l.text = "المس أي مكان للإغلاق"
+	l.text = "المس أي مكان للإغلاق" if DisplayServer.is_touchscreen_available() else "انقر أو اضغط Esc للإغلاق"
 	l.add_theme_font_size_override("font_size", 16)
 	l.add_theme_color_override("font_color", Color(0.5, 0.5, 0.5))
 	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER

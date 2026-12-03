@@ -368,3 +368,125 @@ static func speaker(parent: Node3D) -> StandardMaterial3D:
 	var led := Build.emissive(Color(0.1, 0.8, 0.9), 0.0)
 	Build.sphere(parent, 0.011, Vector3(0.13, 0.085, 0.075), led)
 	return led
+
+
+# ------------------------------------------------------------------ معدات السلامة والتفاصيل الجدارية
+
+## صندوق إسعافات أولية: أخضر بصليب أبيض
+static func first_aid(parent: Node3D) -> void:
+	var green := _mat(Color(0.12, 0.42, 0.24), 0.4, 0.05)
+	var white := _mat(Color(0.93, 0.93, 0.9), 0.45)
+	Build.box(parent, Vector3(0.38, 0.3, 0.1), Vector3(0, 0, 0.05), green, false)
+	_frame(parent, 0.38, 0.3, 0.012, 0.108, 0.054, _mat(Color(0.07, 0.28, 0.16), 0.4, 0.1))
+	Build.box(parent, Vector3(0.14, 0.04, 0.006), Vector3(0, 0.035, 0.103), white, false)
+	Build.box(parent, Vector3(0.04, 0.14, 0.006), Vector3(0, 0.035, 0.103), white, false)
+	Build.box(parent, Vector3(0.06, 0.02, 0.014), Vector3(0, -0.075, 0.107), Build.mat("aluminum"), false)
+	Build.label3d(parent, "إسعافات أولية", Vector3(0, -0.12, 0.104), 26, Color(0.93, 0.93, 0.9),
+		Vector3.ZERO, true, 0.0011)
+
+
+## مقبس كهربائي مزدوج
+static func outlet(parent: Node3D) -> void:
+	var plate := _mat(Color(0.9, 0.89, 0.84), 0.5)
+	var hole := _mat(Color(0.04, 0.04, 0.04), 0.8)
+	Build.box(parent, Vector3(0.09, 0.15, 0.012), Vector3(0, 0, 0.006), plate, false)
+	for sy in [-1.0, 1.0]:
+		Build.cyl(parent, 0.02, 0.004, Vector3(0, sy * 0.036, 0.0125), hole, Vector3(90, 0, 0), false, 16)
+		for sx in [-1.0, 1.0]:
+			Build.box(parent, Vector3(0.004, 0.016, 0.004), Vector3(sx * 0.008, sy * 0.036, 0.0145),
+				Build.mat("aluminum"), false)
+	Build.cyl(parent, 0.005, 0.004, Vector3(0, 0, 0.013), Build.mat("aluminum"), Vector3(90, 0, 0), false, 8)
+
+
+## مفتاح إنارة
+static func light_switch(parent: Node3D) -> void:
+	var plate := _mat(Color(0.9, 0.89, 0.84), 0.5)
+	Build.box(parent, Vector3(0.08, 0.12, 0.012), Vector3(0, 0, 0.006), plate, false)
+	Build.box(parent, Vector3(0.03, 0.055, 0.014), Vector3(0, 0.0, 0.017), _mat(Color(0.82, 0.81, 0.76), 0.4),
+		false, Vector3(-12, 0, 0))
+
+
+## إنذار حريق: صندوق أحمر بذراع سحب
+static func fire_alarm(parent: Node3D) -> void:
+	var red := Build.mat("red_plastic")
+	Build.box(parent, Vector3(0.12, 0.17, 0.045), Vector3(0, 0, 0.0225), red, false)
+	Build.box(parent, Vector3(0.07, 0.05, 0.012), Vector3(0, 0.02, 0.051), _mat(Color(0.93, 0.93, 0.9), 0.4), false)
+	Build.box(parent, Vector3(0.05, 0.012, 0.02), Vector3(0, -0.04, 0.052), _mat(Color(0.93, 0.93, 0.9), 0.4), false)
+	Build.label3d(parent, "FIRE", Vector3(0, 0.02, 0.058), 26, Color(0.6, 0.06, 0.04), Vector3.ZERO, true, 0.0009)
+
+
+## لوحة بيضاء بخط يد وأقلام
+static func whiteboard(parent: Node3D) -> void:
+	var w := 1.3
+	var h := 0.85
+	var board := _mat(Color(0.9, 0.91, 0.92), 0.22)
+	Build.box(parent, Vector3(w, h, 0.02), Vector3(0, 0, 0.01), board, false)
+	_frame(parent, w + 0.05, h + 0.05, 0.03, 0.04, 0.02, Build.mat("aluminum"))
+	Build.box(parent, Vector3(w * 0.72, 0.03, 0.07), Vector3(0, -h / 2.0 - 0.03, 0.035), Build.mat("aluminum"), false)
+	var cols := [Color(0.7, 0.05, 0.05), Color(0.08, 0.2, 0.65), Color(0.05, 0.05, 0.05)]
+	for k in 3:
+		Build.cyl(parent, 0.009, 0.12, Vector3(-0.2 + k * 0.18, -h / 2.0 - 0.005, 0.07), _mat(cols[k], 0.4),
+			Vector3(0, 0, 90), false, 8)
+	var blue := Color(0.08, 0.2, 0.62)
+	Build.label3d(parent, "تجربة 7 — تفاعل المحاليل", Vector3(0, 0.3, 0.0215), 54, blue, Vector3.ZERO, true, 0.0013)
+	Build.label3d(parent, "A + B  →  C\nالناتج: ؟؟؟\nلا تفتح الأنبوب الأحمر!", Vector3(0, 0.03, 0.0215), 46,
+		Color(0.1, 0.1, 0.14), Vector3.ZERO, true, 0.0013)
+	Build.label3d(parent, "٣ : ٠٧", Vector3(0.38, -0.3, 0.0215), 40, Color(0.7, 0.05, 0.05), Vector3.ZERO, true, 0.0013)
+	# خط دائرة بالطباشير الأحمر حول كلمة مهمة
+	Build.box(parent, Vector3(0.5, 0.006, 0.001), Vector3(0, -0.09, 0.0215), _mat(Color(0.7, 0.05, 0.05), 0.5),
+		false, Vector3(0, 0, -1.5))
+
+
+## ملصق إرشادات سلامة
+static func safety_poster(parent: Node3D) -> void:
+	var w := 0.5
+	var h := 0.7
+	Build.box(parent, Vector3(w, h, 0.008), Vector3(0, 0, 0.004), _mat(Color(0.92, 0.9, 0.84), 0.9), false)
+	_frame(parent, w + 0.03, h + 0.03, 0.015, 0.018, 0.009, _mat(Color(0.15, 0.15, 0.17), 0.5, 0.2))
+	Build.box(parent, Vector3(w, 0.13, 0.002), Vector3(0, h / 2.0 - 0.065, 0.009), _mat(Color(0.82, 0.55, 0.05), 0.6), false)
+	Build.label3d(parent, "إرشادات السلامة", Vector3(0, h / 2.0 - 0.065, 0.011), 46, Color(0.08, 0.06, 0.04),
+		Vector3.ZERO, true, 0.0011)
+	Build.label3d(parent, "• لا تركض داخل المختبر\n• أبلغ عن أي عطل كهربائي\n• أبقِ الممرات خالية\n• لا تعمل وحدك أبداً",
+		Vector3(0, 0.0, 0.0105), 34, Color(0.1, 0.1, 0.14), Vector3.ZERO, true, 0.0011)
+	# أيقونة تحذير مثلثة
+	var tri := PackedVector2Array([Vector2(0, 1), Vector2(-0.9, -0.7), Vector2(0.9, -0.7)])
+	var mi := MeshInstance3D.new()
+	mi.mesh = Build.poly_mesh(tri, 0.07)
+	mi.material_override = _mat(Color(0.82, 0.55, 0.05), 0.6)
+	mi.position = Vector3(0, -0.24, 0.0105)
+	parent.add_child(mi)
+	Build.label3d(parent, "!", Vector3(0, -0.27, 0.0112), 52, Color(0.08, 0.06, 0.04), Vector3.ZERO, true, 0.0011)
+
+
+## مخطط الإخلاء: مخطط مبسّط للغرفة وسهم نحو باب الخروج
+static func evac_plan(parent: Node3D) -> void:
+	var w := 0.56
+	var h := 0.4
+	Build.box(parent, Vector3(w, h, 0.008), Vector3(0, 0, 0.004), _mat(Color(0.9, 0.92, 0.9), 0.9), false)
+	_frame(parent, w + 0.03, h + 0.03, 0.015, 0.018, 0.009, _mat(Color(0.12, 0.35, 0.2), 0.5, 0.2))
+	Build.box(parent, Vector3(w, 0.07, 0.002), Vector3(0, h / 2.0 - 0.035, 0.009), _mat(Color(0.12, 0.45, 0.25), 0.6), false)
+	Build.label3d(parent, "مخطط الإخلاء", Vector3(0, h / 2.0 - 0.035, 0.011), 34, Color(0.95, 0.97, 0.95),
+		Vector3.ZERO, true, 0.0011)
+	var ink := _mat(Color(0.12, 0.12, 0.15), 0.7)
+	# مخطط الغرفة
+	_frame(parent, 0.44, 0.22, 0.008, 0.002, 0.0095, ink)
+	Build.box(parent, Vector3(0.004, 0.22, 0.002), Vector3(0, -0.02, 0.0095), ink, false)
+	Build.label3d(parent, "أ", Vector3(-0.11, -0.02, 0.0105), 28, ink.albedo_color, Vector3.ZERO, true, 0.0011)
+	Build.label3d(parent, "ب", Vector3(0.11, -0.02, 0.0105), 28, ink.albedo_color, Vector3.ZERO, true, 0.0011)
+	var arrow := PackedVector2Array([Vector2(1, 0), Vector2(-0.5, 0.7), Vector2(-0.5, -0.7)])
+	var mi := MeshInstance3D.new()
+	mi.mesh = Build.poly_mesh(arrow, 0.03)
+	mi.material_override = _mat(Color(0.1, 0.65, 0.3), 0.5)
+	mi.position = Vector3(-0.16, 0.098, 0.0105)
+	mi.rotation_degrees = Vector3(0, 0, 90)
+	parent.add_child(mi)
+	Build.label3d(parent, "أنتم هنا ●", Vector3(0.12, -0.15, 0.0105), 24, Color(0.7, 0.05, 0.05), Vector3.ZERO, true, 0.001)
+
+
+## رأس رشاش إطفاء في السقف (الجذر: السقف، يتدلى للأسفل)
+static func sprinkler(parent: Node3D, pos: Vector3) -> void:
+	var m := Build.mat("aluminum")
+	Build.cyl(parent, 0.016, 0.03, pos + Vector3(0, -0.015, 0), m, Vector3.ZERO, false, 10)
+	Build.cyl(parent, 0.012, 0.045, pos + Vector3(0, -0.05, 0), m, Vector3.ZERO, false, 10)
+	Build.cyl(parent, 0.03, 0.005, pos + Vector3(0, -0.078, 0), m, Vector3.ZERO, false, 14)
+	Build.sphere(parent, 0.011, pos + Vector3(0, -0.062, 0), Build.mat("red_plastic"))

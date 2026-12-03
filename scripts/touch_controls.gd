@@ -24,11 +24,6 @@ func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 
 
-func _btn_interact() -> Rect2:
-	var s := get_viewport_rect().size
-	return Rect2(s.x - 220, s.y - 230, 170, 170)
-
-
 func _btn_run() -> Rect2:
 	var s := get_viewport_rect().size
 	return Rect2(s.x - 190, s.y - 190, 130, 130)
@@ -80,7 +75,7 @@ func _input(event: InputEvent) -> void:
 			if player.game and player.game.is_inspecting():
 				player.game.inspect_rotate(rel * 0.01)
 			else:
-				player.look(rel * LOOK_SENS)
+				player.look(rel * LOOK_SENS * App.sens)
 			_look_last = d.position
 
 
@@ -123,12 +118,3 @@ func _draw() -> void:
 	for k in 2:
 		var o := Vector2(-12 + k * 16, 0)
 		draw_polyline(PackedVector2Array([c + o + Vector2(-8, -16), c + o + Vector2(8, 0), c + o + Vector2(-8, 16)]), rc, 5.0, true)
-
-
-func _draw_hand(c: Vector2, col: Color) -> void:
-	# يد مفتوحة مبسطة
-	draw_circle(c + Vector2(0, 14), 26, col)
-	for i in 4:
-		var x := -21.0 + i * 14.0
-		draw_line(c + Vector2(x, 4), c + Vector2(x, -30 + absf(i - 1.5) * 6.0), col, 10.0, true)
-	draw_line(c + Vector2(24, 18), c + Vector2(40, -2), col, 10.0, true)

@@ -15,6 +15,7 @@ const Props := preload("res://scripts/props.gd")
 
 const CLOCK_START := 11220.0 # 03:07
 
+const HINT_DELAY := 110.0 # ثوانٍ بلا تقدّم قبل أن يلمّح المشرف
 const LEVER_WINDOW := 1.2
 const LEVER_WINDOW_SOLO := 10.0
 
@@ -25,7 +26,7 @@ var spawner: MultiplayerSpawner
 
 var state := {
 	"fuse": "shelf", "power": false, "code": [], "entered": 0, "glass": false,
-	"lever_a": false, "lever_b": false, "exit": false, "done": false,
+	"lever_a": false, "lever_b": false, "exit": false, "done": false, "hints": 0,
 }
 
 # المضيف فقط
@@ -69,6 +70,8 @@ var _clock_t := 0.0
 var _sec_ticks := int(CLOCK_START)
 var _lever_lamps := {}
 var _speaker_led: StandardMaterial3D
+var _names := {}
+var _hint_t := 0.0
 
 
 func _ready() -> void:
@@ -146,19 +149,24 @@ func _check_start() -> void:
 			"pos": pos, "yaw": -PI / 2.0 if side_a else PI / 2.0,
 		})
 	get_tree().create_timer(2.5).timeout.connect(func() -> void:
-		_say.rpc("أهلاً بكم في SHARED MIND. الحاجز الزجاجي يقسمكم... لكن عقولكم يجب أن تعمل كعقل واحد. تكلموا."))
+		_say.rpc("أهلاً بكم في SHARED MIND. الحاجز الزجاجي يفصل بينكم... لكن عقولكم يجب أن تعمل كعقل واحد. تحدّثوا مع بعضكم."))
 
 
 func _spawn_player(data: Variant) -> Node:
 	var p = PlayerScript.new()
 	p.setup(data)
 	p.game = self
+	_names[int(data["id"])] = str(data["name"])
 	if p.peer_id == multiplayer.get_unique_id():
 		local_player = p
 		_timer_running = true
 		hud.player = p
 		if hud.touch:
 			hud.touch.player = p
+		get_tree().create_timer(5.0).timeout.connect(func() -> void:
+			if is_instance_valid(hud):
+				hud.show_tip("المس الأشياء للتفاعل  ·  العصا يساراً للحركة  ·  اسحب يميناً للنظر" if hud.touch
+					else "WASD للحركة  ·  الفأرة للنظر  ·  E أو النقر للتفاعل", 9.0))
 	return p
 
 
@@ -170,10 +178,12 @@ func _on_peer_left(id: int) -> void:
 		n.queue_free()
 	if state["fuse"] == "p%d" % id:
 		_put("fuse", "shelf")
+	_say.rpc("غادر %s اللعبة." % str(_names.get(id, "أحد اللاعبين")))
 
 
 func _put(key: String, value: Variant) -> void:
 	state[key] = value
+	_hint_t = 0.0
 	_apply_state.rpc(key, value)
 
 
@@ -276,7 +286,7 @@ func interact_pressed() -> void:
 	match _focus:
 		"note":
 			hud.show_note_symbols(state["code"],
-				"ورقة ملاحظات على المكتب:\n«رمز لوحة الحاجز — اضغطوا الرموز بهذا الترتيب من اليمين إلى اليسار»")
+				"ورقة ملاحظات على المكتب:\n«رمز لوحة الحاجز — اضغطوا الرموز بحسب الأرقام الموضوعة تحت كل رمز (1 ثم 2 ثم 3 ثم 4)»")
 		"clipboard":
 			hud.show_text("دليل غرفة الألغاز", _clipboard_text())
 		"scratch":
@@ -290,7 +300,7 @@ func _clipboard_text() -> String:
 	for id in Net.players:
 		var c: Dictionary = App.CHARACTERS[int(Net.players[id]["char"])]
 		names.append("• %s — %s" % [c["name"], c["desc"]])
-	return "الفريق:\n%s\n\nالغرفة 1: المختبر\n1) أعيدوا الكهرباء للوحة الرموز.\n2) افتحوا الحاجز الزجاجي بالرمز الصحيح.\n3) افتحوا باب الخروج.\n\nكل لغز يحتاج الفريقين معاً. حظاً موفقاً!" % "\n".join(names)
+	return "الفريق:\n%s\n\nالغرفة 1: المختبر\n1) أعيدوا الكهرباء إلى لوحة الرموز.\n2) افتحوا الحاجز الزجاجي بالرمز الصحيح.\n3) افتحوا باب الخروج.\n\nكل لغز يحتاج الجهتين معاً. حظاً موفقاً!" % "\n".join(names)
 
 
 func _prompt_for(iid: String) -> String:
@@ -358,7 +368,7 @@ func _request(iid: String) -> void:
 				_put("fuse", "box")
 				_put("power", true)
 				get_tree().create_timer(3.0).timeout.connect(func() -> void:
-					_say.rpc("رائع! لوحة الرموز تعمل الآن. الورقة عند فريق، والأزرار عند الفريق الآخر."))
+					_say.rpc("رائع! لوحة الرموز تعمل الآن. الورقة على المكتب في الجهة (أ)، وأزرار الرموز في الجهة (ب)."))
 		"lever_a", "lever_b":
 			_pull_lever(iid.substr(6))
 	if iid.begins_with("key_") and state["power"] and not state["glass"]:
@@ -382,6 +392,7 @@ func _pull_lever(side: String) -> void:
 	var now := Time.get_ticks_msec() / 1000.0
 	var window := LEVER_WINDOW_SOLO if Net.solo else LEVER_WINDOW
 	_lever_t[side] = now
+	var stamp := now
 	_put("lever_" + side, true)
 	var other := "b" if side == "a" else "a"
 	if state["lever_" + other] and now - float(_lever_t[other]) <= window:
@@ -390,7 +401,7 @@ func _pull_lever(side: String) -> void:
 			_say.rpc("ممتاز! الباب مفتوح. اخرجوا عبر الممر لإنهاء الغرفة."))
 		return
 	get_tree().create_timer(window).timeout.connect(func() -> void:
-		if not state["exit"] and state["lever_" + side]:
+		if not state["exit"] and state["lever_" + side] and is_equal_approx(float(_lever_t[side]), stamp):
 			_put("lever_" + side, false)
 			_event.rpc("lever_fail"))
 
@@ -412,7 +423,7 @@ func _on_state(key: String, value: Variant, quiet: bool) -> void:
 			if not quiet and (str(value).begins_with("p") or value == "hatch"):
 				App.sfx("pickup", -4.0)
 			if hud:
-				hud.set_held("تحمل: فيوز زجاجي 30A" if str(value) == "p%d" % multiplayer.get_unique_id() else "")
+				hud.set_held("تحمل: فيوز زجاجي (30 أمبير)" if str(value) == "p%d" % multiplayer.get_unique_id() else "")
 		"power":
 			if value:
 				if not quiet:
@@ -455,8 +466,18 @@ func _on_state(key: String, value: Variant, quiet: bool) -> void:
 		"done":
 			if value and hud:
 				_timer_running = false
+				var extra := ""
+				if _elapsed > 5.0:
+					if App.best_time <= 0.0 or _elapsed < App.best_time:
+						extra = "\nرقم قياسي جديد لديك!" if App.best_time > 0.0 else ""
+						App.best_time = _elapsed
+						App.save_settings()
+					else:
+						extra = "\nأفضل وقت لديك: %s" % _fmt_time(App.best_time)
+				if int(state.get("hints", 0)) > 0:
+					extra += "\nتلميحات المشرف: %d" % int(state["hints"])
 				hud.show_end("أحسنتم! أنهيتم الغرفة الأولى",
-					"وقتكم: %s\n\nحللتم ثلاثة ألغاز بالتعاون: تمرير الفيوز، ووصف الرموز، والرافعتين المتزامنتين.\n\nالغرفة الثانية «المكتبة» قريباً — ألغاز أصعب وأدوات جديدة!" % _time_text())
+					"وقتكم: %s%s\n\nحللتم ثلاثة ألغاز بالتعاون: تمرير الفيوز، ووصف الرموز، والرافعتين المتزامنتين.\n\nالغرفة الثانية «المكتبة» قريباً — ألغاز أصعب وأدوات جديدة!" % [_time_text(), extra])
 	_update_lamps()
 	_update_objective()
 
@@ -513,8 +534,44 @@ func _update_clock(delta: float) -> void:
 
 
 func _time_text() -> String:
-	var sec := int(_elapsed)
+	return _fmt_time(_elapsed)
+
+
+func _fmt_time(t: float) -> String:
+	var sec := int(t)
 	return "%02d:%02d" % [sec / 60, sec % 60]
+
+
+## زر الرجوع في أندرويد: إغلاق الورقة المفتوحة أو إيقاف مؤقت
+func on_back() -> void:
+	if not hud:
+		return
+	if hud.is_overlay_open():
+		hud.close_overlay()
+	else:
+		hud.toggle_pause()
+
+
+## تلميح تدريجي من المشرف عندما يتأخر الفريق في اللغز الحالي (على المضيف فقط)
+func _give_hint() -> void:
+	var text := ""
+	var fuse: String = state["fuse"]
+	if not state["power"]:
+		if fuse == "shelf":
+			text = "تلميح: الفيوز الزجاجي موجود على الرف المعدني في الجهة (أ). التقطوه ومرّروه عبر فتحة التمرير."
+		elif fuse == "hatch":
+			text = "تلميح: الفيوز الآن في فتحة التمرير. فليأخذه من في الجهة (ب) ويركّبه في لوحة الكهرباء."
+		else:
+			text = "تلميح: لوحة الكهرباء على الجدار الشرقي في الجهة (ب). ضعوا الفيوز في مكانه الفارغ."
+	elif not state["glass"]:
+		text = "تلميح: الورقة على المكتب في الجهة (أ). من يقرؤها يصف الرموز بالترتيب لمن عند لوحة الرموز في الجهة (ب)."
+	elif not state["exit"]:
+		text = "تلميح: على كل جدار جانبي رافعة. اتفقوا على عدّ تنازلي ثم اسحبوهما معاً في نفس اللحظة."
+	elif not state["done"]:
+		text = "تلميح: باب الخروج المفتوح على الجدار الشمالي. ادخلوا الممر خلفه."
+	if text != "":
+		_put("hints", int(state["hints"]) + 1)
+		_say.rpc(text)
 
 
 func _update_objective() -> void:
@@ -522,11 +579,11 @@ func _update_objective() -> void:
 		return
 	var t := ""
 	if not state["power"]:
-		t = "اللغز 1/3: الفيوز في جهة ولوحة الكهرباء في الجهة الأخرى — مرّروه عبر فتحة الزجاج."
+		t = "اللغز 1/3: الفيوز على الرف في الجهة (أ) ولوحة الكهرباء في الجهة (ب) — مرّروه عبر فتحة التمرير في الزجاج."
 	elif not state["glass"]:
-		t = "اللغز 2/3: لوحة الرموز في الجهة (ب)، والورقة في الجهة (أ). صِفوا الرموز لبعضكم."
+		t = "اللغز 2/3: الورقة في الجهة (أ) ولوحة الرموز في الجهة (ب). صِفوا الرموز لبعضكم بالترتيب."
 	elif not state["exit"]:
-		t = "اللغز 3/3: اسحبوا الرافعتين في طرفي الغرفة في نفس اللحظة."
+		t = "اللغز 3/3: اسحبوا الرافعتين على الجدارين المتقابلين في نفس اللحظة."
 	elif not state["done"]:
 		t = "الباب مفتوح. اخرجوا عبر الممر!"
 	hud.set_objective(t)
@@ -566,6 +623,12 @@ func _process(delta: float) -> void:
 		(cd["pan"] as Node3D).rotation.y = sin(t2 * 0.32 + i * 2.1) * 0.85
 		(cd["led"] as StandardMaterial3D).emission_energy_multiplier = 3.0 if fmod(t2 + i * 0.5, 1.7) < 0.2 else 0.0
 	_update_clock(delta)
+	# تلميح المشرف عند التعثر
+	if multiplayer.is_server() and _spawned and not state["done"]:
+		_hint_t += delta
+		if _hint_t >= HINT_DELAY:
+			_hint_t = 0.0
+			_give_hint()
 	# المؤقت
 	if _timer_running:
 		_elapsed += delta
@@ -603,7 +666,7 @@ func _build_environment() -> void:
 	env.ssao_intensity = 2.4
 	env.ssil_enabled = true
 	env.ssr_enabled = true
-	env.glow_enabled = true
+	env.glow_enabled = App.quality > 0
 	env.glow_intensity = 0.6
 	env.glow_bloom = 0.05
 	env.glow_hdr_threshold = 1.2
@@ -734,7 +797,7 @@ func _build_room() -> void:
 		l.light_energy = 1.0
 		l.light_color = Color(1.0, 0.9, 0.75)
 		l.light_volumetric_fog_energy = 0.8
-		l.shadow_enabled = i == 0 or i == 2
+		l.shadow_enabled = App.quality > 0 and (i == 0 or i == 2)
 		add_child(l)
 		if i == 3:
 			_flicker_light = l
@@ -770,10 +833,18 @@ func _build_partition() -> void:
 	Build.box(self, Vector3(0.12, 0.05, 8.0), Vector3(0, 2.98, 0), metal, false)
 
 	# فتحة التمرير
-	Build.box(self, Vector3(0.6, 0.04, 0.86), Vector3(0, 1.0, 0), Build.mat("metal"), false)
-	Build.box(self, Vector3(0.6, 0.4, 0.03), Vector3(0, 1.17, -0.43), Build.mat("metal"), false)
-	Build.box(self, Vector3(0.6, 0.4, 0.03), Vector3(0, 1.17, 0.43), Build.mat("metal"), false)
-	Build.box(self, Vector3(0.6, 0.03, 0.86), Vector3(0, 1.36, 0), Build.mat("metal"), false)
+	var alu := Build.mat("aluminum")
+	var warn := Build.mat("yellow")
+	Build.box(self, Vector3(0.6, 0.04, 0.86), Vector3(0, 1.0, 0), alu, false)
+	Build.box(self, Vector3(0.6, 0.4, 0.03), Vector3(0, 1.17, -0.43), alu, false)
+	Build.box(self, Vector3(0.6, 0.4, 0.03), Vector3(0, 1.17, 0.43), alu, false)
+	Build.box(self, Vector3(0.6, 0.03, 0.86), Vector3(0, 1.36, 0), alu, false)
+	# إطار أصفر عند فوهتي الفتحة
+	for fx in [-0.305, 0.305]:
+		Build.box(self, Vector3(0.012, 0.03, 0.92), Vector3(fx, 1.375, 0), warn, false)
+		Build.box(self, Vector3(0.012, 0.03, 0.92), Vector3(fx, 0.985, 0), warn, false)
+		Build.box(self, Vector3(0.012, 0.4, 0.03), Vector3(fx, 1.18, -0.445), warn, false)
+		Build.box(self, Vector3(0.012, 0.4, 0.03), Vector3(fx, 1.18, 0.445), warn, false)
 	Build.interact_body(self, "hatch", Vector3(0.62, 0.36, 0.84), Vector3(0, 1.18, 0))
 	Props.sign_plate(self, "تمرير", Vector3(-0.015, 1.58, 0), Vector2(0.4, 0.1), Color(0.09, 0.1, 0.11),
 		Color(0.85, 0.85, 0.8), 32, "", Vector3(0, -90, 0))
@@ -1005,6 +1076,23 @@ func _build_decor() -> void:
 	_cams.append(Props.security_camera(self, Vector3(-5.75, 3.0, -3.75), 45.0))
 	_cams.append(Props.security_camera(self, Vector3(5.75, 3.0, 3.75), -135.0))
 
+	# سبورة وإسعافات وملصقات ومقابس (تفاصيل واقعية على الجدران)
+	Props.whiteboard(_wall_root(Vector3(-5.99, 1.62, 2.6), 90))
+	Props.first_aid(_wall_root(Vector3(5.99, 1.55, 2.3), -90))
+	Props.safety_poster(_wall_root(Vector3(5.99, 1.95, 3.25), -90))
+	Props.evac_plan(_wall_root(Vector3(1.9, 1.75, 3.995), 180))
+	Props.outlet(_wall_root(Vector3(0.05, 0.4, -3.995), 0))
+	Props.outlet(_wall_root(Vector3(-5.99, 0.4, -0.4), 90))
+	Props.outlet(_wall_root(Vector3(5.99, 0.4, 1.4), -90))
+	Props.light_switch(_wall_root(Vector3(-2.55, 1.25, -3.995), 0))
+	Props.fire_alarm(_wall_root(Vector3(-2.2, 1.3, -3.995), 0))
+	for sp in [Vector3(-1.5, 2.999, -2.4), Vector3(1.5, 2.999, -2.4), Vector3(-1.5, 2.999, 2.6), Vector3(1.5, 2.999, 2.6)]:
+		Props.sprinkler(self, sp)
+	# خطوط أمان صفراء على الأرض على جانبي الحاجز الزجاجي
+	for lx in [-0.55, 0.55]:
+		Build.box(self, Vector3(0.06, 0.004, 5.6), Vector3(lx, 0.002, -1.2), Build.mat("yellow"), false)
+		Build.box(self, Vector3(0.06, 0.004, 0.95), Vector3(lx, 0.002, 3.5), Build.mat("yellow"), false)
+
 	# سلة مهملات ومعدات مختبر
 	if not Build.model(self, "trash", Vector3(-0.6, 0, 3.6), 0.0, Vector3(0.4, 0.55, 0.4), true):
 		Build.cyl(self, 0.16, 0.42, Vector3(-0.6, 0.21, 3.6), dark, Vector3.ZERO, true)
@@ -1025,7 +1113,7 @@ func _build_decor() -> void:
 ## ذرات غبار طافية تعطي إحساس الهواء الراكد
 func _build_dust() -> void:
 	var p := CPUParticles3D.new()
-	p.amount = 90
+	p.amount = 90 if App.quality > 0 else 30
 	p.lifetime = 14.0
 	p.preprocess = 14.0
 	p.position = Vector3(0, 1.5, 0)

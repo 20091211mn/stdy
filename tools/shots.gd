@@ -55,6 +55,14 @@ func _run() -> void:
 	change_scene_to_file("res://scenes/main_menu.tscn")
 	await _wait(3.5)
 	await _snap("menu")
+	var menu: Node = current_scene
+	if menu and menu.has_method("_show_settings"):
+		menu.call("_show_settings")
+		await _wait(1.3)
+		await _snap("menu_settings")
+		menu.call("_show_howto")
+		await _wait(1.3)
+		await _snap("menu_howto")
 
 	# --- الغرفة (تجربة فردية)
 	net.call("host_game", true)
@@ -72,6 +80,8 @@ func _run() -> void:
 		h.visible = true
 	await _wait(0.5)
 	await _snap("player_view")
+	await _wait(3.5)
+	await _snap("player_tip")
 
 	await _shot("desk_a_overview", Vector3(-1.0, 1.7, -3.3), Vector3(-4.5, 0.8, 3.2))
 	await _shot("desk_a_close", Vector3(-3.3, 1.35, 2.1), Vector3(-4.5, 0.8, 3.25), 62.0)
@@ -84,6 +94,15 @@ func _run() -> void:
 	await _shot("room_b", Vector3(0.9, 1.7, -3.3), Vector3(4.6, 1.0, 2.6))
 	await _shot("exit_door", Vector3(-3.5, 1.6, -0.9), Vector3(-3.5, 1.4, -4.0), 66.0)
 	await _shot("keypad", Vector3(3.6, 1.4, -2.6), Vector3(3.6, 1.38, -4.0), 58.0)
+
+	await _shot("whiteboard", Vector3(-4.3, 1.6, 1.6), Vector3(-6.0, 1.6, 2.6), 62.0)
+	await _shot("east_wall", Vector3(4.2, 1.6, 2.9), Vector3(6.0, 1.7, 2.8), 70.0)
+	await _shot("evac_plan", Vector3(1.9, 1.6, 1.9), Vector3(1.9, 1.75, 4.0), 60.0)
+	await _shot("north_wall", Vector3(-1.0, 1.4, -1.6), Vector3(-2.6, 1.2, -4.0), 62.0)
+	await _shot("hatch", Vector3(-1.3, 1.4, -0.7), Vector3(0.0, 1.2, 0.0), 66.0)
+	_game.get("hud").call("toggle_pause")
+	await _shot("pause_menu", Vector3(-1.0, 1.7, -3.3), Vector3(-4.5, 0.8, 3.2), 68.0, true)
+	_game.get("hud").call("toggle_pause")
 
 	# --- بعد تركيب الفيوز
 	_game.call("_put", "fuse", "box")

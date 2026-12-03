@@ -19,6 +19,10 @@ var _flick: OmniLight3D
 var _flick_mat: StandardMaterial3D
 var _title: Label
 var _fade: ColorRect
+var _cur := "main"
+var _back_t := 0.0
+var _rec: Label
+var _cam_info: Label
 
 
 func _ready() -> void:
@@ -32,6 +36,9 @@ func _ready() -> void:
 		_set_status(r))
 	multiplayer.connected_to_server.connect(func() -> void: _show_lobby())
 	_show_main()
+	if Net.last_error != "":
+		_set_status(Net.last_error)
+		Net.last_error = ""
 
 
 func _build_frame() -> void:
@@ -143,11 +150,35 @@ func _build_frame() -> void:
 	_status.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_status.add_theme_color_override("font_color", Color(1.0, 0.6, 0.4))
 	col.add_child(_status)
+	var ver := Label.new()
+	ver.text = "v" + App.VERSION
+	ver.layout_direction = Control.LAYOUT_DIRECTION_LTR
+	ver.add_theme_font_size_override("font_size", 14)
+	ver.add_theme_color_override("font_color", Color(0.4, 0.42, 0.46))
+	col.add_child(ver)
 
 	# ---- يسار: مساحة للمشهد
 	var spacer := Control.new()
 	spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	row.add_child(spacer)
+
+	# واجهة كاميرا مراقبة فوق مشهد الممر (يسار الشاشة)
+	var cam_ui := Control.new()
+	cam_ui.layout_direction = Control.LAYOUT_DIRECTION_LTR
+	cam_ui.set_anchors_preset(Control.PRESET_FULL_RECT)
+	cam_ui.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(cam_ui)
+	_rec = Label.new()
+	_rec.text = "● REC"
+	_rec.add_theme_font_size_override("font_size", 22)
+	_rec.add_theme_color_override("font_color", Color(0.9, 0.15, 0.1))
+	_rec.position = Vector2(34, 24)
+	cam_ui.add_child(_rec)
+	_cam_info = Label.new()
+	_cam_info.add_theme_font_size_override("font_size", 16)
+	_cam_info.add_theme_color_override("font_color", Color(0.85, 0.87, 0.9, 0.65))
+	_cam_info.position = Vector2(34, 56)
+	cam_ui.add_child(_cam_info)
 
 	# جملة سينمائية أسفل اليسار
 	var line := Label.new()
@@ -253,6 +284,13 @@ func _build_corridor(vp: SubViewport) -> void:
 
 func _process(delta: float) -> void:
 	_t += delta
+	if _back_t > 0.0:
+		_back_t -= delta
+		if _back_t <= 0.0 and _cur == "main":
+			_set_status("")
+	if is_instance_valid(_rec):
+		_rec.modulate.a = 1.0 if fmod(_t, 1.2) < 0.8 else 0.2
+		_cam_info.text = "CAM 03  ·  CORRIDOR B\nDEC 02   03:%02d:%02d" % [(7 + int(_t / 60.0)) % 60, int(_t) % 60]
 	if _cam:
 		# حركة كاميرا بطيئة للأمام مع تنفّس
 		var z := 0.5 - fmod(_t * 0.18, 9.0)
@@ -336,6 +374,7 @@ func _set_chars_enabled(on: bool) -> void:
 # ------------------------------------------------------------ الشاشة الرئيسية
 
 func _show_main() -> void:
+	_cur = "main"
 	Net.stop_discovery()
 	_clear()
 	_set_chars_enabled(true)
@@ -369,6 +408,11 @@ func _show_main() -> void:
 	_button("استضافة لعبة", _on_host, true)
 	_button("الانضمام إلى صديق", _show_join)
 	_button("تجربة فردية", _on_solo)
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 6)
+	_screen.add_child(row)
+	row.add_child(_small_button("كيف تلعب", _show_howto))
+	row.add_child(_small_button("الإعدادات", _show_settings))
 	_button("خروج", func() -> void: get_tree().quit())
 	_reveal()
 
@@ -383,12 +427,106 @@ func _on_host() -> void:
 
 func _on_solo() -> void:
 	if Net.host_game(true) == OK:
-		Net.start_game()
+		_fade_then(func() -> void: Net.start_game())
+
+
+## تعتيم سريع قبل الانتقال إلى اللعبة
+func _fade_then(cb: Callable) -> void:
+	var t := create_tween()
+	t.tween_property(_fade, "color:a", 1.0, 0.45)
+	t.tween_callback(cb)
+
+
+func _small_button(text: String, cb: Callable) -> Button:
+	var b := Button.new()
+	b.text = text
+	b.custom_minimum_size = Vector2(0, 46)
+	b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	b.add_theme_font_size_override("font_size", 21)
+	b.add_theme_stylebox_override("normal", App.flat_style(false))
+	b.add_theme_stylebox_override("hover", App.flat_style(true))
+	b.add_theme_stylebox_override("pressed", App.flat_style(true))
+	b.add_theme_color_override("font_color", Color(0.65, 0.67, 0.72))
+	b.pressed.connect(func() -> void:
+		App.sfx("click")
+		cb.call())
+	return b
+
+
+## زر الرجوع في أندرويد
+func on_back() -> void:
+	match _cur:
+		"main":
+			if _back_t > 0.0:
+				get_tree().quit()
+			else:
+				_back_t = 2.0
+				_set_status("اضغط رجوع مرة أخرى للخروج.")
+		"lobby":
+			Net.leave()
+			_show_main()
+		_:
+			_show_main()
+
+
+# ------------------------------------------------------------ الإعدادات وطريقة اللعب
+
+func _show_settings() -> void:
+	_cur = "settings"
+	_clear()
+	_label("الإعدادات", 26, App.GOLD)
+	_screen.add_child(App.make_slider("الصوت", 0.0, 1.0, App.volume, func(v: float) -> void:
+		App.set_volume(v)
+		App.save_settings()))
+	_screen.add_child(App.make_slider("حساسية النظر", 0.4, 2.0, App.sens, func(v: float) -> void:
+		App.sens = v
+		App.save_settings()))
+	_label("جودة الرسوم", 20, Color(0.78, 0.8, 0.84))
+	var qrow := HBoxContainer.new()
+	qrow.add_theme_constant_override("separation", 6)
+	var qnames := ["منخفضة (أخف)", "عالية"]
+	var qbtns: Array[Button] = []
+	for i in 2:
+		var b := Button.new()
+		b.toggle_mode = true
+		b.text = qnames[i]
+		b.custom_minimum_size = Vector2(0, 46)
+		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		b.button_pressed = App.quality == i
+		var idx := i
+		b.pressed.connect(func() -> void:
+			App.sfx("click")
+			App.quality = idx
+			App.save_settings()
+			for j in qbtns.size():
+				qbtns[j].button_pressed = j == idx)
+		qrow.add_child(b)
+		qbtns.append(b)
+	_screen.add_child(qrow)
+	_label("تُطبَّق الجودة عند بدء لعبة جديدة. اختر «منخفضة» إن كان هاتفك بطيئاً.", 15, Color(0.5, 0.52, 0.56))
+	if App.best_time > 0.0:
+		_label("أفضل وقت لك في الغرفة الأولى: %02d:%02d" % [int(App.best_time) / 60, int(App.best_time) % 60], 18, App.GOLD)
+	_button("رجوع", _show_main, true)
+	_reveal()
+
+
+func _show_howto() -> void:
+	_cur = "howto"
+	_clear()
+	_label("كيف تلعب", 26, App.GOLD)
+	_label("• الهدف: اخرجوا من الغرفة معاً. كل لغز يحتاج جهتين تتعاونان.", 19)
+	_label("• من 2 إلى 4 لاعبين على نفس شبكة Wi-Fi أو على نقطة اتصال (Hotspot) من أحدكم.", 19)
+	_label("• المضيف يضغط «استضافة لعبة»، والباقون يضغطون «الانضمام إلى صديق».", 19)
+	_label("• الحركة: العصا في يسار الشاشة. النظر: اسحب يمين الشاشة. التفاعل: المس الشيء مباشرة.", 19)
+	_label("• كل جهة ترى جزءاً من اللغز. تحدّثوا ووصفوا ما ترونه لبعضكم.", 19)
+	_button("رجوع", _show_main, true)
+	_reveal()
 
 
 # ------------------------------------------------------------ الانضمام
 
 func _show_join() -> void:
+	_cur = "join"
 	_clear()
 	_set_chars_enabled(true)
 	Net.start_discovery()
@@ -443,6 +581,7 @@ func _connect_to(ip: String) -> void:
 # ------------------------------------------------------------ الردهة
 
 func _show_lobby() -> void:
+	_cur = "lobby"
 	Net.stop_discovery()
 	_clear()
 	_set_chars_enabled(false)
@@ -450,10 +589,10 @@ func _show_lobby() -> void:
 		var ips := Net.local_ips()
 		_label("أنت المضيف. عنوانك: " + (", ".join(ips) if ips.size() > 0 else "غير معروف"),
 			20, App.ACCENT)
-		_label("شغّل نقطة الاتصال (Hotspot) أو اتصلوا بنفس الـ Wi-Fi، ثم يضغط أصدقاؤك «الانضمام».", 18)
+		_label("شغّل نقطة الاتصال (Hotspot) على هاتفك أو اتصلوا جميعاً بنفس شبكة Wi-Fi، ثم يضغط أصدقاؤك «الانضمام إلى صديق».", 18)
 	else:
 		_label("متصل! بانتظار أن يبدأ المضيف...", 20, App.ACCENT)
-	_label("اللاعبون:", 22, App.GOLD)
+	_label("اللاعبون (حتى 4):", 22, App.GOLD)
 	_lobby_list = VBoxContainer.new()
 	_screen.add_child(_lobby_list)
 	if multiplayer.is_server():

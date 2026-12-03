@@ -8,13 +8,24 @@ const CHARACTERS := [
 	{"name": "مريم", "desc": "مصممة، ذاكرتها بصرية قوية"},
 ]
 
+const VERSION := "0.3.0"
+const SETTINGS_PATH := "user://settings.cfg"
+
 var font: SystemFont
 var theme: Theme
 var _sfx := {}
 var _players: Array[AudioStreamPlayer] = []
 
+## إعدادات اللاعب (تُحفظ على الجهاز)
+var sens := 1.0      # حساسية النظر 0.4 – 2.0
+var volume := 1.0    # الصوت العام 0 – 1
+var quality := 1     # 0 = منخفضة (أخف على الهاتف)، 1 = عالية
+var best_time := 0.0 # أفضل وقت لإنهاء الغرفة الأولى (ثوانٍ)
+
 
 func _ready() -> void:
+	get_tree().set_quit_on_go_back(false) # زر الرجوع في أندرويد يُعالَج داخل اللعبة
+	_load_settings()
 	_setup_font()
 	_setup_input()
 	_build_sounds()
@@ -22,6 +33,85 @@ func _ready() -> void:
 		var p := AudioStreamPlayer.new()
 		add_child(p)
 		_players.append(p)
+
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_WM_GO_BACK_REQUEST:
+		var s := get_tree().current_scene
+		if s and s.has_method("on_back"):
+			s.call("on_back")
+
+
+# ---------------------------------------------------------------- الإعدادات
+
+func _load_settings() -> void:
+	var cf := ConfigFile.new()
+	if cf.load(SETTINGS_PATH) == OK:
+		sens = clampf(float(cf.get_value("game", "sens", 1.0)), 0.4, 2.0)
+		volume = clampf(float(cf.get_value("game", "volume", 1.0)), 0.0, 1.0)
+		quality = clampi(int(cf.get_value("game", "quality", 1)), 0, 1)
+		best_time = maxf(0.0, float(cf.get_value("game", "best_time", 0.0)))
+	_apply_volume()
+
+
+func save_settings() -> void:
+	var cf := ConfigFile.new()
+	cf.set_value("game", "sens", sens)
+	cf.set_value("game", "volume", volume)
+	cf.set_value("game", "quality", quality)
+	cf.set_value("game", "best_time", best_time)
+	cf.save(SETTINGS_PATH)
+
+
+func set_volume(v: float) -> void:
+	volume = clampf(v, 0.0, 1.0)
+	_apply_volume()
+
+
+func _apply_volume() -> void:
+	AudioServer.set_bus_mute(0, volume <= 0.001)
+	AudioServer.set_bus_volume_db(0, linear_to_db(maxf(volume, 0.001)))
+
+
+## شريط تمرير بعنوان وقيمة (يُستخدم في القائمة وفي قائمة الإيقاف)
+func make_slider(title: String, lo: float, hi: float, value: float, on_change: Callable,
+		show_percent := true) -> VBoxContainer:
+	var box := VBoxContainer.new()
+	box.add_theme_constant_override("separation", 2)
+	var head := Label.new()
+	head.add_theme_font_size_override("font_size", 20)
+	head.add_theme_color_override("font_color", Color(0.78, 0.8, 0.84))
+	box.add_child(head)
+	var s := HSlider.new()
+	s.min_value = lo
+	s.max_value = hi
+	s.step = (hi - lo) / 40.0
+	s.value = value
+	s.custom_minimum_size = Vector2(0, 40)
+	s.focus_mode = Control.FOCUS_NONE
+	box.add_child(s)
+	var upd := func(v: float) -> void:
+		head.text = ("%s: %d%%" % [title, roundi(v * 100.0)]) if show_percent else title
+	upd.call(value)
+	s.value_changed.connect(func(v: float) -> void:
+		upd.call(v)
+		on_change.call(v))
+	return box
+
+
+func _circle_tex(d: int, color: Color, ring: Color) -> ImageTexture:
+	var img := Image.create(d, d, false, Image.FORMAT_RGBA8)
+	var c := (d - 1) / 2.0
+	for y in d:
+		for x in d:
+			var r := Vector2(x - c, y - c).length()
+			var col := Color(0, 0, 0, 0)
+			if r <= c - 1.0:
+				col = ring if r > c - 5.0 else color
+			elif r <= c:
+				col = Color(ring.r, ring.g, ring.b, ring.a * (c - r))
+			img.set_pixel(x, y, col)
+	return ImageTexture.create_from_image(img)
 
 
 func _setup_font() -> void:
@@ -87,6 +177,24 @@ func _style_theme() -> void:
 	theme.set_stylebox("focus", "LineEdit", box_style(Color(0.03, 0.03, 0.035, 0.9), 2, ACCENT, 1))
 	theme.set_color("font_color", "Label", Color(0.86, 0.85, 0.83))
 	theme.set_stylebox("panel", "PanelContainer", box_style(PANEL, 2, Color(1, 1, 1, 0.07), 1))
+	# أشرطة التمرير: مقبض كبير يسهل لمسه بالإصبع
+	var track := StyleBoxFlat.new()
+	track.bg_color = Color(1, 1, 1, 0.12)
+	track.set_corner_radius_all(3)
+	track.content_margin_top = 3
+	track.content_margin_bottom = 3
+	var fill := StyleBoxFlat.new()
+	fill.bg_color = ACCENT
+	fill.set_corner_radius_all(3)
+	fill.content_margin_top = 3
+	fill.content_margin_bottom = 3
+	theme.set_stylebox("slider", "HSlider", track)
+	theme.set_stylebox("grabber_area", "HSlider", fill)
+	theme.set_stylebox("grabber_area_highlight", "HSlider", fill)
+	var knob := _circle_tex(34, Color(0.93, 0.91, 0.87), Color(0.78, 0.2, 0.16))
+	theme.set_icon("grabber", "HSlider", knob)
+	theme.set_icon("grabber_highlight", "HSlider", knob)
+	theme.set_icon("grabber_disabled", "HSlider", knob)
 
 
 func _setup_input() -> void:
