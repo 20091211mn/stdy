@@ -538,7 +538,7 @@ func _build_exit_door() -> void:
 	var z0 := 0.032
 	# حشوة غائرة سفلية
 	var panel := StandardMaterial3D.new()
-	panel.albedo_color = Color(0.2, 0.3, 0.24)
+	panel.albedo_color = Color(0.27, 0.39, 0.3)
 	panel.roughness = 0.65
 	panel.metallic = 0.1
 	Build.box(_exit_pivot, Vector3(0.86, 0.5, 0.006), Vector3(0.55, 0.68, z0), panel, false)
@@ -571,7 +571,7 @@ func _build_exit_door() -> void:
 	# مفصّلات (على حافة التعليق) وحافة القفل
 	for hy in [0.3, 1.1, 1.9]:
 		Build.cyl(_exit_pivot, 0.02, 0.16, Vector3(0.012, hy, 0.034), dark)
-	Build.box(_exit_pivot, Vector3(0.02, 2.14, 0.07), Vector3(1.09, 1.09, 0.0), alu, false)
+	Build.box(_exit_pivot, Vector3(0.02, 2.14, 0.07), Vector3(1.09, 1.09, 0.0), dark, false)
 	# ذراع إغلاق هيدروليكي أعلى الباب
 	Build.box(_exit_pivot, Vector3(0.3, 0.07, 0.07), Vector3(0.3, 2.1, 0.075), dark, false)
 	Build.box(_exit_pivot, Vector3(0.36, 0.016, 0.016), Vector3(0.68, 2.12, 0.07), dark, false, Vector3(0, 0, 6))
@@ -888,7 +888,7 @@ func _build_room() -> void:
 		l.light_color = Color(1.0, 0.9, 0.75)
 		l.light_volumetric_fog_energy = 0.8
 		l.shadow_enabled = App.quality > 0 and (i == 0 or i == 2)
-		l.shadow_blur = 1.8
+		l.shadow_blur = 1.2
 		add_child(l)
 		if i == 3:
 			_flicker_light = l

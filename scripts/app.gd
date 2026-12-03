@@ -8,7 +8,7 @@ const CHARACTERS := [
 	{"name": "مريم", "desc": "مصممة، ذاكرتها بصرية قوية"},
 ]
 
-const VERSION := "0.3.0"
+const VERSION := "0.4.0"
 const SETTINGS_PATH := "user://settings.cfg"
 const RATE := 22050
 ## أصوات طويلة تُولَّد في الخلفية

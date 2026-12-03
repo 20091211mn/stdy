@@ -8,7 +8,7 @@ const AVATARS := {
 	0: {"h": 1.815, "want": 1.80, "hide": [], "tint": {"outfit_top": Color(0.2, 0.27, 0.33)}},
 	1: {"h": 1.873, "want": 1.70, "hide": [], "tint": {}},
 	2: {"h": 1.80, "want": 1.78, "hide": ["headwear"],
-		"tint": {"outfit_top": Color(0.17, 0.19, 0.23), "outfit_bottom": Color(0.09, 0.09, 0.11)}},
+		"tint": {"outfit_top": Color(0.27, 0.31, 0.35), "outfit_bottom": Color(0.1, 0.11, 0.14)}},
 	3: {"h": 1.766, "want": 1.66, "hide": [], "tint": {}},
 }
 

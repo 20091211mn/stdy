@@ -152,6 +152,9 @@ func _ready() -> void:
 	if is_local():
 		camera.current = true
 		model.shadow_only()
+		var cs_node := get_node_or_null("ContactShadow")
+		if cs_node:
+			cs_node.visible = false # ظل جسمك الحقيقي يكفي في منظور الشخص الأول
 		name_tag.visible = false
 		flashlight.shadow_enabled = App.quality > 0
 		if not _is_touch():
