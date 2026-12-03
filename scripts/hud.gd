@@ -97,8 +97,9 @@ func _ready() -> void:
 	# تلميح قصير للتحكم يظهر في بداية اللعب
 	_tip = _mk_label(21, Color(0.95, 0.93, 0.85))
 	_tip.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM)
-	_tip.offset_top = -210
+	_tip.offset_top = -150
 	_tip.offset_bottom = -150
+	_tip.grow_vertical = Control.GROW_DIRECTION_BEGIN # يكبر للأعلى حسب عدد الأسطر
 	_tip.offset_left = -400
 	_tip.offset_right = 400
 	_tip.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -165,7 +166,7 @@ func _ready() -> void:
 		get_tree().change_scene_to_file("res://scenes/main_menu.tscn")))
 	if not DisplayServer.is_touchscreen_available():
 		var tip := Label.new()
-		tip.text = "\u2066WASD\u2069 للحركة، الفأرة للنظر، \u2066E\u2069 أو النقر للتفاعل، \u2066Shift\u2069 للجري، \u2066Esc\u2069 للإيقاف"
+		tip.text = "للحركة: \u2066WASD\u2069\nللنظر: الفأرة\nللتفاعل: \u2066E\u2069 أو النقر\nللجري: \u2066Shift\u2069\nللإيقاف: \u2066Esc\u2069"
 		tip.add_theme_font_size_override("font_size", 16)
 		tip.add_theme_color_override("font_color", Color(0.6, 0.6, 0.6))
 		tip.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
