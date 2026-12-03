@@ -231,6 +231,7 @@ func _build_sounds() -> void:
 	_sfx["pickup"] = _tone([500.0, 750.0], 0.15, 0.3, 0.1, 18.0)
 	_sfx["paper"] = _tone([3000.0], 0.25, 0.18, 0.95, 12.0)
 	_sfx["tick"] = _tone([2600.0, 3300.0], 0.03, 0.3, 0.35, 110.0)
+	_sfx["drip"] = _tone([1500.0, 2300.0], 0.14, 0.3, 0.05, 26.0)
 	_sfx["win"] = _seq([[523.0, 0.2], [659.0, 0.2], [784.0, 0.2], [1046.0, 0.6]], 0.35)
 	_sfx["hum"] = _loop([50.0, 100.0, 150.0], 2.0, 0.06)
 	_sfx["breath"] = _breath()
@@ -245,6 +246,7 @@ func sfx(id: String, volume_db := 0.0) -> void:
 		if not p.playing:
 			p.stream = _sfx[id]
 			p.volume_db = volume_db
+			p.pitch_scale = randf_range(0.9, 1.1) if id == "step" else 1.0
 			p.play()
 			return
 

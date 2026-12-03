@@ -72,6 +72,7 @@ var _lever_lamps := {}
 var _speaker_led: StandardMaterial3D
 var _names := {}
 var _hint_t := 0.0
+var _drip_t := 6.0
 
 
 func _ready() -> void:
@@ -166,7 +167,7 @@ func _spawn_player(data: Variant) -> Node:
 		get_tree().create_timer(5.0).timeout.connect(func() -> void:
 			if is_instance_valid(hud):
 				hud.show_tip("المس الأشياء للتفاعل  ·  العصا يساراً للحركة  ·  اسحب يميناً للنظر" if hud.touch
-					else "WASD للحركة  ·  الفأرة للنظر  ·  E أو النقر للتفاعل", 9.0))
+					else "\u2066WASD\u2069 للحركة  ·  الفأرة للنظر  ·  \u2066E\u2069 أو النقر للتفاعل", 9.0))
 	return p
 
 
@@ -614,6 +615,10 @@ func _process(delta: float) -> void:
 	if _creak_t <= 0.0:
 		_creak_t = randf_range(18.0, 40.0)
 		App.sfx("creak", -16.0)
+	_drip_t -= delta
+	if _drip_t <= 0.0:
+		_drip_t = randf_range(7.0, 18.0)
+		App.sfx_at("drip", self, Vector3(randf_range(-5.0, 5.0), 2.4, randf_range(-3.0, 3.0)), -12.0)
 	# مراوح التهوية وكاميرات المراقبة والساعة
 	for fan: Node3D in _fans:
 		fan.rotation.z -= delta * 3.2
@@ -661,11 +666,6 @@ func _build_environment() -> void:
 	env.fog_enabled = true
 	env.fog_light_color = Color(0.2, 0.22, 0.25)
 	env.fog_density = 0.012
-	env.ssao_enabled = true
-	env.ssao_radius = 1.2
-	env.ssao_intensity = 2.4
-	env.ssil_enabled = true
-	env.ssr_enabled = true
 	env.glow_enabled = App.quality > 0
 	env.glow_intensity = 0.6
 	env.glow_bloom = 0.05
@@ -673,9 +673,6 @@ func _build_environment() -> void:
 	env.adjustment_enabled = true
 	env.adjustment_saturation = 0.8
 	env.adjustment_contrast = 1.12
-	env.volumetric_fog_enabled = true
-	env.volumetric_fog_density = 0.018
-	env.volumetric_fog_albedo = Color(0.7, 0.72, 0.75)
 	var we := WorldEnvironment.new()
 	we.environment = env
 	var attrs := CameraAttributesPractical.new()
@@ -1080,7 +1077,9 @@ func _build_decor() -> void:
 	Props.whiteboard(_wall_root(Vector3(-5.99, 1.62, 2.6), 90))
 	Props.first_aid(_wall_root(Vector3(5.99, 1.55, 2.3), -90))
 	Props.safety_poster(_wall_root(Vector3(5.99, 1.95, 3.25), -90))
-	Props.evac_plan(_wall_root(Vector3(1.9, 1.75, 3.995), 180))
+	var evac := _wall_root(Vector3(1.9, 1.75, 3.995), 180)
+	evac.scale = Vector3.ONE * 1.45
+	Props.evac_plan(evac)
 	Props.outlet(_wall_root(Vector3(0.05, 0.4, -3.995), 0))
 	Props.outlet(_wall_root(Vector3(-5.99, 0.4, -0.4), 90))
 	Props.outlet(_wall_root(Vector3(5.99, 0.4, 1.4), -90))

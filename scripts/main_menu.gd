@@ -150,13 +150,6 @@ func _build_frame() -> void:
 	_status.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_status.add_theme_color_override("font_color", Color(1.0, 0.6, 0.4))
 	col.add_child(_status)
-	var ver := Label.new()
-	ver.text = "v" + App.VERSION
-	ver.layout_direction = Control.LAYOUT_DIRECTION_LTR
-	ver.add_theme_font_size_override("font_size", 14)
-	ver.add_theme_color_override("font_color", Color(0.4, 0.42, 0.46))
-	col.add_child(ver)
-
 	# ---- يسار: مساحة للمشهد
 	var spacer := Control.new()
 	spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -179,6 +172,13 @@ func _build_frame() -> void:
 	_cam_info.add_theme_color_override("font_color", Color(0.85, 0.87, 0.9, 0.65))
 	_cam_info.position = Vector2(34, 56)
 	cam_ui.add_child(_cam_info)
+
+	var ver := Label.new()
+	ver.text = "v" + App.VERSION
+	ver.add_theme_font_size_override("font_size", 14)
+	ver.add_theme_color_override("font_color", Color(0.4, 0.42, 0.46))
+	cam_ui.add_child(ver)
+	ver.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_RIGHT, Control.PRESET_MODE_MINSIZE, 14)
 
 	# جملة سينمائية أسفل اليسار
 	var line := Label.new()

@@ -51,6 +51,7 @@ func _ready() -> void:
 	_root.set_anchors_preset(Control.PRESET_FULL_RECT)
 	_root.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_root.layout_direction = Control.LAYOUT_DIRECTION_RTL
+	_root.theme = App.theme # CanvasLayer لا يرث السمة تلقائياً
 	add_child(_root)
 
 	if DisplayServer.is_touchscreen_available():
@@ -164,7 +165,7 @@ func _ready() -> void:
 		get_tree().change_scene_to_file("res://scenes/main_menu.tscn")))
 	if not DisplayServer.is_touchscreen_available():
 		var tip := Label.new()
-		tip.text = "WASD للحركة، الفأرة للنظر، E أو النقر للتفاعل، Shift للجري، Esc للإيقاف"
+		tip.text = "\u2066WASD\u2069 للحركة، الفأرة للنظر، \u2066E\u2069 أو النقر للتفاعل، \u2066Shift\u2069 للجري، \u2066Esc\u2069 للإيقاف"
 		tip.add_theme_font_size_override("font_size", 16)
 		tip.add_theme_color_override("font_color", Color(0.6, 0.6, 0.6))
 		tip.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
