@@ -42,6 +42,7 @@ var _rec: Label
 var _cam_info: Label
 var _avatar_root: Node3D
 var _avatar: Node3D
+var _avatar_pending := -1
 
 
 func _ready() -> void:
@@ -178,9 +179,10 @@ func _build_sidebar() -> Control:
 	panel.add_child(col)
 
 	_title = Label.new()
-	_title.text = "SHARED MIND"
+	_title.text = "SHARED\nMIND"
 	_title.add_theme_font_override("font", App.title_font)
-	_title.add_theme_font_size_override("font_size", 31)
+	_title.add_theme_font_size_override("font_size", 38)
+	_title.add_theme_constant_override("line_spacing", -6)
 	_title.add_theme_color_override("font_color", Color(0.94, 0.92, 0.88))
 	_title.layout_direction = Control.LAYOUT_DIRECTION_LTR
 	_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
@@ -381,7 +383,7 @@ func _build_avatar_scene(vp: SubViewport) -> void:
 	var cam := Camera3D.new()
 	cam.fov = 30.0
 	_avatar_root.add_child(cam)
-	cam.look_at_from_position(Vector3(0, 1.0, 5.2), Vector3(0, 0.94, 0))
+	cam.look_at_from_position(Vector3(0, 0.8, 5.8), Vector3(0, 0.8, 0))
 	cam.current = true
 
 	var key := DirectionalLight3D.new()
@@ -431,9 +433,20 @@ func _build_avatar_scene(vp: SubViewport) -> void:
 	_avatar_root.add_child(ring)
 
 
+## يطلب تحميل الأفاتار في خيط خلفي (حتى لا تتجمّد الواجهة)، ثم يظهره عند الجاهزية
 func _set_avatar(idx: int) -> void:
 	if not is_instance_valid(_avatar_root):
 		return
+	var path := "res://assets/characters/%d.glb" % idx
+	if ResourceLoader.exists(path):
+		ResourceLoader.load_threaded_request(path)
+		_avatar_pending = idx
+	else:
+		_spawn_avatar(idx)
+
+
+func _spawn_avatar(idx: int) -> void:
+	_avatar_pending = -1
 	if is_instance_valid(_avatar):
 		_avatar.queue_free()
 	var m := ModelScript.new()
@@ -441,6 +454,16 @@ func _set_avatar(idx: int) -> void:
 	m.setup(idx)
 	m.rotation.y = PI
 	_avatar = m
+
+
+func _poll_avatar() -> void:
+	if _avatar_pending < 0:
+		return
+	var path := "res://assets/characters/%d.glb" % _avatar_pending
+	var st := ResourceLoader.load_threaded_get_status(path)
+	if st == ResourceLoader.THREAD_LOAD_IN_PROGRESS:
+		return
+	_spawn_avatar(_avatar_pending)
 
 
 func _build_panel() -> Control:
@@ -580,6 +603,7 @@ func _process(delta: float) -> void:
 		var z := 0.5 - fmod(_t * 0.18, 9.0)
 		_cam.position = Vector3(sin(_t * 0.25) * 0.12, 1.6 + sin(_t * 1.3) * 0.012, z)
 		_cam.rotation = Vector3(sin(_t * 0.4) * 0.01, sin(_t * 0.18) * 0.04, sin(_t * 0.6) * 0.006)
+	_poll_avatar()
 	if is_instance_valid(_avatar):
 		_avatar.rotation.y = PI + sin(_t * 0.55) * 0.5
 		_avatar.animate(delta, 0.0)
@@ -785,7 +809,7 @@ func _show_rooms(tab := "") -> void:
 	var tabs := HBoxContainer.new()
 	tabs.add_theme_constant_override("separation", 6)
 	_screen.add_child(tabs)
-	var defs := [["local", "محلي"], ["ip", "بحث عن طريق الـ" + _isolate("IP")]]
+	var defs := [["local", "محلي"], ["ip", "بحث بعنوان " + _isolate("IP")]]
 	var tab_btns: Array[Button] = []
 	for d in defs:
 		var b := Button.new()

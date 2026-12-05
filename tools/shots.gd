@@ -97,14 +97,6 @@ func _run() -> void:
 		menu.call("_show_howto")
 		await _wait(1.0)
 		await _snap("menu_howto")
-		menu.call("_set_character", 1)
-		menu.call("_show_play")
-		await _wait(2.0)
-		await _snap("menu_char2")
-		menu.call("_set_character", 2)
-		await _wait(2.0)
-		await _snap("menu_char3")
-		menu.call("_set_character", 0)
 
 	# --- الغرفة (تجربة فردية)
 	net.call("host_game", true)
@@ -180,6 +172,18 @@ func _run() -> void:
 	_game.call("_put", "exit", true)
 	await _wait(3.2)
 	await _shot("door_open", Vector3(-3.5, 1.5, -1.6), Vector3(-3.5, 1.4, -4.6), 66.0)
+
+	# --- القائمة مرة أخرى: تبديل الشخصية (في النهاية كي لا يعطّل بقية اللقطات)
+	change_scene_to_file("res://scenes/main_menu.tscn")
+	await _wait(3.5)
+	var menu2: Node = current_scene
+	if menu2 and menu2.has_method("_set_character"):
+		menu2.call("_set_character", 1)
+		await _wait(4.0)
+		await _snap("menu_char2")
+		menu2.call("_set_character", 3)
+		await _wait(4.0)
+		await _snap("menu_char4")
 
 	print("SHOTS DONE ", _n)
 	quit()
