@@ -1,0 +1,18 @@
+Real recorded sound effects used by SHARED MIND (converted to mono 22.05 kHz 16-bit WAV, trimmed and normalized).
+All packs are published on OpenGameArt.org as CC0 (public domain) according to the CC0 mirror repositories
+github.com/zuujis-cc0/opengameart-* (their README/LICENSE state "CC0 1.0 - no credit required"). Credits given anyway:
+
+step_a, step_b          Thimras - "Metal footsteps on concrete"
+step_c, latch, metal_click, cloth, ui_click, ui_tick   Kenney - "50 RPG sound effects", "Interface Sounds"
+creak_door, creak_1..3  laleksic - "Various Sound Effects"
+iron                    themightyglider - "Iron Door"
+thud_a, thud_b, clang_b, spark   BMacZero - "Metal Impact Sounds", "Electricity Sound Effects"
+clang_a, clang_c        blacklodgegames - "27 Metal Audio Samples"
+bong                    BMacZero - "Metal Impact Sounds"
+switch_on, switch_off   FunnyDude - "Light Switch Turn On And Off SFX"
+paper_a, paper_b        Luckius - "Various Paper Sound Effects"
+powerup                 faxcorp - "Electricity Game Sound Pack"
+hum                     Ziph - "Some sounds" (spacestationhum01seamless)
+amb                     techiew - "Ambient horror"
+
+Fonts (assets/fonts): Tajawal (Boutros Fonts) and Reem Kufi (Khaled Hosny / Mohamed Gaber) - SIL Open Font License 1.1.

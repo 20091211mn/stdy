@@ -237,6 +237,83 @@ static func tape(parent: Node3D, pos: Vector3, length: float, width: float) -> M
 	return mi
 
 
+static var _ao_mat: StandardMaterial3D
+static var _blob_mat: StandardMaterial3D
+
+
+## شريط تظليل بتدرّج شفافية يقرّب حجب الضوء المحيط (AO) عند الزوايا: الحافة a-b داكنة وتتلاشى
+## بعد المسافة d. لا يوجد SSAO على هواتف Mobile، فنرسمه هندسياً.
+static func ao_quad(parent: Node3D, a: Vector3, b: Vector3, d: Vector3, strength: float) -> MeshInstance3D:
+	if _ao_mat == null:
+		_ao_mat = StandardMaterial3D.new()
+		_ao_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		_ao_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		_ao_mat.vertex_color_use_as_albedo = true
+		_ao_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+	var rows := [[0.0, 1.0], [0.28, 0.38], [0.6, 0.1], [1.0, 0.0]]
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for r in rows.size() - 1:
+		var f0: float = rows[r][0]
+		var f1: float = rows[r + 1][0]
+		var c0 := Color(0, 0, 0, strength * float(rows[r][1]))
+		var c1 := Color(0, 0, 0, strength * float(rows[r + 1][1]))
+		var p0 := a + d * f0
+		var p1 := b + d * f0
+		var p2 := b + d * f1
+		var p3 := a + d * f1
+		st.set_color(c0)
+		st.add_vertex(p0)
+		st.set_color(c0)
+		st.add_vertex(p1)
+		st.set_color(c1)
+		st.add_vertex(p2)
+		st.set_color(c0)
+		st.add_vertex(p0)
+		st.set_color(c1)
+		st.add_vertex(p2)
+		st.set_color(c1)
+		st.add_vertex(p3)
+	var mi := MeshInstance3D.new()
+	mi.mesh = st.commit()
+	mi.material_override = _ao_mat
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	parent.add_child(mi)
+	return mi
+
+
+## ظل تماس ناعم تحت الأثاث (على الأرض): بقعة مربعة الحواف تتلاشى نحو الخارج
+static func contact_shadow(parent: Node3D, size: Vector2, y := 0.006, strength := 0.55) -> MeshInstance3D:
+	if _blob_mat == null:
+		var g := Gradient.new()
+		g.offsets = PackedFloat32Array([0.0, 0.42, 0.75, 1.0])
+		g.colors = PackedColorArray([Color(0, 0, 0, 1.0), Color(0, 0, 0, 0.9), Color(0, 0, 0, 0.22), Color(0, 0, 0, 0.0)])
+		var gt := GradientTexture2D.new()
+		gt.gradient = g
+		gt.fill = GradientTexture2D.FILL_SQUARE
+		gt.fill_from = Vector2(0.5, 0.5)
+		gt.fill_to = Vector2(1.0, 0.5)
+		gt.width = 128
+		gt.height = 128
+		_blob_mat = StandardMaterial3D.new()
+		_blob_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		_blob_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		_blob_mat.albedo_texture = gt
+		_blob_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+	var q := QuadMesh.new()
+	q.size = size
+	q.orientation = PlaneMesh.FACE_Y
+	var mi := MeshInstance3D.new()
+	mi.mesh = q
+	var m := _blob_mat.duplicate() as StandardMaterial3D
+	m.albedo_color = Color(1, 1, 1, strength)
+	mi.material_override = m
+	mi.position = Vector3(0, y, 0)
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	parent.add_child(mi)
+	return mi
+
+
 static func emissive(color: Color, energy: float) -> StandardMaterial3D:
 	var m := StandardMaterial3D.new()
 	m.albedo_color = color
@@ -480,6 +557,8 @@ static func model(parent: Node3D, slot: String, pos: Vector3, yaw_deg: float, bo
 		cs.position = Vector3(0, bb.size.y * s / 2.0, 0)
 		body.add_child(cs)
 		wrap.add_child(body)
+	if solid and pos.y < 0.05:
+		contact_shadow(wrap, Vector2(bb.size.x * s + 0.5, bb.size.z * s + 0.5))
 	# الأبعاد الفعلية بعد الملاءمة (في فضاء الغلاف) لوضع أغراض فوقه بدقة
 	wrap.set_meta("size", bb.size * s)
 	return wrap

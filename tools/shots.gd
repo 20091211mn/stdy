@@ -57,13 +57,54 @@ func _run() -> void:
 	await _wait(3.5)
 	await _snap("menu")
 	var menu: Node = current_scene
+	var app: Node = root.get_node("App")
+	app.set("quality", 2)
 	if menu and menu.has_method("_show_settings"):
+		menu.call("_show_rooms", "local")
+		await _wait(1.3)
+		await _snap("menu_rooms")
+		menu.call("_show_rooms", "ip")
+		await _wait(1.0)
+		await _snap("menu_rooms_ip")
+		var rh: Array = [{"ip": "192.168.43.1", "name": "عمر", "ts": Time.get_unix_time_from_system() - 5400.0},
+			{"ip": "192.168.1.14", "name": "ليلى", "ts": Time.get_unix_time_from_system() - 200000.0}]
+		app.set("recent_hosts", rh)
+		menu.call("_show_friends")
+		await _wait(1.2)
+		await _snap("menu_friends")
+		var st: Dictionary = app.get("stats")
+		st["games"] = 14.0
+		st["wins"] = 6.0
+		st["play_time"] = 7260.0
+		st["hosted"] = 5.0
+		st["joined"] = 9.0
+		app.set("best_time", 412.0)
+		menu.call("_show_stats")
+		await _wait(1.2)
+		await _snap("menu_stats")
+		var up: Dictionary = app.get("update")
+		up["state"] = "available"
+		up["tag"] = "v0.2.99"
+		up["number"] = 99
+		up["notes"] = "• قائمة جديدة بخط عربي واقعي\n• ظلال وأصوات أفضل\n• تحديثات من داخل اللعبة"
 		menu.call("_show_settings")
 		await _wait(1.3)
 		await _snap("menu_settings")
+		var sc = menu.get("_screen").get_parent()
+		sc.scroll_vertical = 100000
+		await _wait(0.6)
+		await _snap("menu_settings_bottom")
 		menu.call("_show_howto")
-		await _wait(1.3)
+		await _wait(1.0)
 		await _snap("menu_howto")
+		menu.call("_set_character", 1)
+		menu.call("_show_play")
+		await _wait(2.0)
+		await _snap("menu_char2")
+		menu.call("_set_character", 2)
+		await _wait(2.0)
+		await _snap("menu_char3")
+		menu.call("_set_character", 0)
 
 	# --- الغرفة (تجربة فردية)
 	net.call("host_game", true)

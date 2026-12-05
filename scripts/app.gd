@@ -8,22 +8,38 @@ const CHARACTERS := [
 	{"name": "مريم", "desc": "مصممة، ذاكرتها بصرية قوية"},
 ]
 
-const VERSION := "0.4.0"
+const VERSION := "0.5.0"
+const BuildInfo := preload("res://scripts/build_info.gd")
+const REPO := "20091211mn/stdy"
+const APK_URL := "https://github.com/20091211mn/stdy/releases/latest/download/SharedMind.apk"
+const QUALITY_NAMES := ["منخفضة", "متوسطة", "عالية"]
+const QUALITY_DESC := [
+	"أخف ما يمكن: بلا ظلال ولا توهّج، دقة أقل. للهواتف البطيئة.",
+	"متوازنة: دقة 80% مع ظلال ناعمة لأهم المصابيح. مناسبة لمعظم الهواتف.",
+	"أفضل شكل: دقة كاملة وظلال لكل المصابيح وحواف أنعم وتوهّج.",
+]
 const SETTINGS_PATH := "user://settings.cfg"
 const RATE := 22050
 ## أصوات طويلة تُولَّد في الخلفية
 const HEAVY := ["start", "heart", "whisper", "door", "power", "creak", "far_thump", "far_clang", "static", "riser"]
 
-var font: SystemFont
+var font: Font
+var font_bold: Font
 var theme: Theme
+signal update_checked
 var _sfx := {}
 var _players: Array[AudioStreamPlayer] = []
 
 ## إعدادات اللاعب (تُحفظ على الجهاز)
 var sens := 1.0      # حساسية النظر 0.4 – 2.0
 var volume := 1.0    # الصوت العام 0 – 1
-var quality := 1     # 0 = منخفضة (أخف على الهاتف)، 1 = عالية
+var quality := 1     # 0 = منخفضة، 1 = متوسطة، 2 = عالية
 var best_time := 0.0 # أفضل وقت لإنهاء الغرفة الأولى (ثوانٍ)
+var stats := {"games": 0.0, "wins": 0.0, "play_time": 0.0, "hosted": 0.0, "joined": 0.0}
+var recent_hosts: Array = [] # آخر المضيفين الذين انضممت إليهم: [{ip, name, ts}]
+var update := {"state": "idle", "tag": "", "number": 0, "notes": "", "msg": ""}
+var _update_auto_done := false
+var _smp := {} # عينات صوتية حقيقية محمّلة (اسم -> عينات)
 
 
 func _ready() -> void:
@@ -31,6 +47,7 @@ func _ready() -> void:
 	_load_settings()
 	_setup_font()
 	_setup_input()
+	_load_samples()
 	_build_sounds()
 	_setup_reverb()
 	for i in 8:
@@ -67,8 +84,13 @@ func _load_settings() -> void:
 	if cf.load(SETTINGS_PATH) == OK:
 		sens = clampf(float(cf.get_value("game", "sens", 1.0)), 0.4, 2.0)
 		volume = clampf(float(cf.get_value("game", "volume", 1.0)), 0.0, 1.0)
-		quality = clampi(int(cf.get_value("game", "quality", 1)), 0, 1)
+		quality = clampi(int(cf.get_value("game", "quality_lv", 1)), 0, 2)
 		best_time = maxf(0.0, float(cf.get_value("game", "best_time", 0.0)))
+		for k in stats.keys():
+			stats[k] = maxf(0.0, float(cf.get_value("stats", k, 0.0)))
+		var rh = cf.get_value("friends", "recent", [])
+		if rh is Array:
+			recent_hosts = (rh as Array).filter(func(e) -> bool: return e is Dictionary and e.has("ip"))
 	_apply_volume()
 
 
@@ -76,9 +98,123 @@ func save_settings() -> void:
 	var cf := ConfigFile.new()
 	cf.set_value("game", "sens", sens)
 	cf.set_value("game", "volume", volume)
-	cf.set_value("game", "quality", quality)
+	cf.set_value("game", "quality_lv", quality)
 	cf.set_value("game", "best_time", best_time)
+	for k in stats.keys():
+		cf.set_value("stats", k, stats[k])
+	cf.set_value("friends", "recent", recent_hosts)
 	cf.save(SETTINGS_PATH)
+
+
+func stat_add(key: String, v := 1.0) -> void:
+	stats[key] = float(stats.get(key, 0.0)) + v
+
+
+## يحفظ آخر مضيف انضممت إليه (الأحدث أولاً، حتى 8)
+func note_host(ip: String, host_name: String) -> void:
+	recent_hosts = recent_hosts.filter(func(e) -> bool: return str(e.get("ip", "")) != ip)
+	recent_hosts.push_front({"ip": ip, "name": host_name, "ts": Time.get_unix_time_from_system()})
+	if recent_hosts.size() > 8:
+		recent_hosts.resize(8)
+	save_settings()
+
+
+## يطبّق مستوى الجودة على نافذة العرض (يُستدعى عند بدء اللعبة)
+func apply_quality(vp: Viewport) -> void:
+	vp.scaling_3d_mode = Viewport.SCALING_3D_MODE_BILINEAR
+	match quality:
+		0:
+			vp.scaling_3d_scale = 0.6
+			vp.msaa_3d = Viewport.MSAA_DISABLED
+			vp.positional_shadow_atlas_size = 1024
+			RenderingServer.positional_soft_shadow_filter_set_quality(RenderingServer.SHADOW_QUALITY_HARD)
+		1:
+			vp.scaling_3d_scale = 0.8
+			vp.msaa_3d = Viewport.MSAA_DISABLED
+			vp.positional_shadow_atlas_size = 2048
+			RenderingServer.positional_soft_shadow_filter_set_quality(RenderingServer.SHADOW_QUALITY_SOFT_LOW)
+		_:
+			vp.scaling_3d_scale = 1.0
+			vp.msaa_3d = Viewport.MSAA_2X
+			vp.positional_shadow_atlas_size = 4096
+			RenderingServer.positional_soft_shadow_filter_set_quality(RenderingServer.SHADOW_QUALITY_SOFT_MEDIUM)
+
+
+# ---------------------------------------------------------------- التحديثات من داخل اللعبة
+
+func current_build() -> int:
+	return BuildInfo.NUMBER
+
+
+## يفحص أحدث إصدار على GitHub. النتيجة في `update` وتُطلَق الإشارة update_checked.
+func check_update() -> void:
+	if update["state"] == "checking":
+		return
+	update["state"] = "checking"
+	update["msg"] = ""
+	update_checked.emit()
+	var req := HTTPRequest.new()
+	req.timeout = 15.0
+	add_child(req)
+	req.request_completed.connect(func(result: int, code: int, _h: PackedStringArray, body: PackedByteArray) -> void:
+		req.queue_free()
+		_on_update_response(result, code, body))
+	var err := req.request("https://api.github.com/repos/%s/releases/latest" % REPO,
+		PackedStringArray(["User-Agent: SharedMind", "Accept: application/vnd.github+json"]))
+	if err != OK:
+		req.queue_free()
+		_update_fail("تعذّر بدء الاتصال.")
+
+
+## فحص صامت مرة واحدة عند فتح القائمة (لإظهار نقطة «جديد»)
+func auto_check_update() -> void:
+	if _update_auto_done:
+		return
+	_update_auto_done = true
+	check_update()
+
+
+func _update_fail(msg: String) -> void:
+	update["state"] = "error"
+	update["msg"] = msg
+	update_checked.emit()
+
+
+func _on_update_response(result: int, code: int, body: PackedByteArray) -> void:
+	if result != HTTPRequest.RESULT_SUCCESS:
+		_update_fail("تعذّر الاتصال بالإنترنت. تأكّد من الشبكة ثم أعد المحاولة.")
+		return
+	if code != 200:
+		_update_fail("تعذّرت قراءة معلومات التحديث (رمز %d)." % code)
+		return
+	var data = JSON.parse_string(body.get_string_from_utf8())
+	if not (data is Dictionary):
+		_update_fail("ردّ غير مفهوم من الخادم.")
+		return
+	var tag := str(data.get("tag_name", ""))
+	var parts := tag.trim_prefix("v").split(".")
+	var num := int(parts[parts.size() - 1]) if parts.size() >= 3 else 0
+	var notes := str(data.get("body", "")).replace("\r", "")
+	var cut := notes.find("\n---")
+	if cut >= 0:
+		notes = notes.substr(0, cut)
+	notes = notes.replace("#", "").replace("**", "").strip_edges()
+	update["tag"] = tag
+	update["number"] = num
+	update["notes"] = notes
+	var mine := current_build()
+	if mine <= 0:
+		update["state"] = "dev"
+	elif num > mine:
+		update["state"] = "available"
+	else:
+		update["state"] = "latest"
+	update_checked.emit()
+
+
+## يفتح رابط تنزيل APK في المتصفح (أندرويد يطلب تأكيد التثبيت منك)
+func open_download() -> void:
+	OS.shell_open(APK_URL)
 
 
 func set_volume(v: float) -> void:
@@ -132,12 +268,35 @@ func _circle_tex(d: int, color: Color, ring: Color) -> ImageTexture:
 	return ImageTexture.create_from_image(img)
 
 
+func _load_font(file: String) -> Font:
+	var path := "res://assets/fonts/" + file
+	if ResourceLoader.exists(path):
+		var f = load(path)
+		if f is Font:
+			return f
+	return null
+
+
+## خط عربي حقيقي مرفق باللعبة (Tajawal + Reem Kufi، ترخيص OFL) بدل خط الهاتف الافتراضي
 func _setup_font() -> void:
-	font = SystemFont.new()
-	font.font_names = PackedStringArray([
+	var sysf := SystemFont.new()
+	sysf.font_names = PackedStringArray([
 		"Noto Naskh Arabic", "Noto Sans Arabic", "Noto Kufi Arabic", "Segoe UI",
 		"Tahoma", "Arial", "Roboto", "Droid Sans", "sans-serif"])
-	font.antialiasing = TextServer.FONT_ANTIALIASING_GRAY
+	sysf.antialiasing = TextServer.FONT_ANTIALIASING_GRAY
+	var reg := _load_font("Tajawal-Medium.ttf")
+	var bold := _load_font("Tajawal-Bold.ttf")
+	if reg == null:
+		font = sysf
+		font_bold = sysf
+	else:
+		reg.fallbacks = [sysf]
+		font = reg
+		if bold:
+			bold.fallbacks = [sysf]
+			font_bold = bold
+		else:
+			font_bold = reg
 	theme = Theme.new()
 	theme.default_font = font
 	theme.default_font_size = 24
@@ -178,9 +337,11 @@ func flat_style(line: bool) -> StyleBoxFlat:
 
 func _style_theme() -> void:
 	title_font = FontVariation.new()
-	title_font.base_font = font
+	var disp := _load_font("ReemKufi.ttf")
+	title_font.base_font = disp if disp else font_bold
 	title_font.spacing_glyph = 10
-	title_font.variation_embolden = 0.6
+	title_font.variation_embolden = 0.5
+	theme.set_font("font", "Button", font_bold)
 	theme.set_stylebox("normal", "Button", box_style(Color(0.08, 0.085, 0.09, 0.9), 3, Color(1, 1, 1, 0.08), 1))
 	theme.set_stylebox("hover", "Button", box_style(Color(0.12, 0.12, 0.13, 0.95), 3, ACCENT, 1))
 	theme.set_stylebox("pressed", "Button", box_style(Color(0.2, 0.07, 0.06, 0.95), 3, ACCENT, 1))
@@ -236,35 +397,98 @@ func _add_keys(action: String, keys: Array) -> void:
 
 # ---------------------------------------------------------------- الأصوات
 
+const SAMPLES := ["step_a", "step_b", "step_c", "creak_door", "creak_1", "creak_2", "creak_3", "latch",
+	"metal_click", "switch_on", "switch_off", "clang_a", "clang_b", "clang_c", "bong", "thud_a", "thud_b",
+	"iron", "ui_click", "ui_tick", "paper_a", "paper_b", "cloth", "spark", "powerup", "hum", "amb"]
+
+
+## عينات حقيقية (مسجّلة، CC0) مرفقة في assets/sfx. إن لم توجد تبقى الأصوات المولّدة برمجياً.
+func _load_samples() -> void:
+	for n in SAMPLES:
+		var out := PackedFloat32Array()
+		var path := "res://assets/sfx/%s.wav" % n
+		if ResourceLoader.exists(path):
+			var w = load(path)
+			if w is AudioStreamWAV and w.format == AudioStreamWAV.FORMAT_16_BITS and not w.stereo:
+				var d: PackedByteArray = w.data
+				out.resize(d.size() / 2)
+				for k in out.size():
+					out[k] = d.decode_s16(k * 2) / 32768.0
+		_smp[n] = out
+
+
+func _has(n: String) -> bool:
+	return _smp.has(n) and _smp[n].size() > 0
+
+
+## ينسخ عيّنة فوق مصفوفة صوت عند الزمن at بالثواني
+func _mix(dst: PackedFloat32Array, n: String, at: float, gain: float) -> void:
+	if not _has(n):
+		return
+	var src: PackedFloat32Array = _smp[n]
+	var o := int(at * RATE)
+	for k in src.size():
+		var d := o + k
+		if d >= dst.size():
+			break
+		if d >= 0:
+			dst[d] += src[k] * gain
+
+
+func _smp_stream(n: String, gain := 1.0, loop := false) -> AudioStreamWAV:
+	var a: PackedFloat32Array = _smp[n].duplicate()
+	if gain != 1.0:
+		for k in a.size():
+			a[k] *= gain
+	return _pcm(a, loop)
+
+
 func _build_sounds() -> void:
-	_sfx["click"] = _tone([1800.0], 0.05, 0.25, 0.3, 60.0)
-	_sfx["key"] = _tone([1200.0, 1210.0], 0.08, 0.3, 0.0, 30.0)
+	_sfx["click"] = _smp_stream("ui_click", 1.0) if _has("ui_click") else _tone([1800.0], 0.05, 0.25, 0.3, 60.0)
+	_sfx["key"] = _smp_stream("switch_on", 0.9) if _has("switch_on") else _tone([1200.0, 1210.0], 0.08, 0.3, 0.0, 30.0)
 	_sfx["ok"] = _seq([[880.0, 0.12], [1320.0, 0.25]], 0.35)
 	_sfx["wrong"] = _tone([110.0, 117.0, 220.0], 0.5, 0.45, 0.25, 3.0)
 	_sfx["alarm"] = _seq([[660.0, 0.18], [440.0, 0.18], [660.0, 0.18], [440.0, 0.25]], 0.35)
 	_sfx["lever"] = _gen_lever()
-	_sfx["step"] = _gen_step(1)
-	_sfx["step2"] = _gen_step(2)
-	_sfx["pickup"] = _tone([500.0, 750.0], 0.15, 0.3, 0.1, 18.0)
-	_sfx["paper"] = _tone([3000.0], 0.25, 0.18, 0.95, 12.0)
-	_sfx["tick"] = _tone([2600.0, 3300.0], 0.03, 0.3, 0.35, 110.0)
+	if _has("step_a"):
+		_sfx["step"] = _smp_stream("step_a")
+		_sfx["step2"] = _smp_stream("step_b")
+		_sfx["step3"] = _smp_stream("step_c", 0.85)
+	else:
+		_sfx["step"] = _gen_step(1)
+		_sfx["step2"] = _gen_step(2)
+	_sfx["pickup"] = _smp_stream("cloth", 0.9) if _has("cloth") else _tone([500.0, 750.0], 0.15, 0.3, 0.1, 18.0)
+	_sfx["paper"] = _smp_stream("paper_a", 0.9) if _has("paper_a") else _tone([3000.0], 0.25, 0.18, 0.95, 12.0)
+	if _has("paper_b"):
+		_sfx["paper2"] = _smp_stream("paper_b", 0.8)
+	_sfx["tick"] = _smp_stream("ui_tick", 1.0) if _has("ui_tick") else _tone([2600.0, 3300.0], 0.03, 0.3, 0.35, 110.0)
 	_sfx["drip"] = _tone([1500.0, 2300.0], 0.14, 0.3, 0.05, 26.0)
 	_sfx["win"] = _seq([[523.0, 0.2], [659.0, 0.2], [784.0, 0.2], [1046.0, 0.6]], 0.35)
-	_sfx["hum"] = _loop([50.0, 100.0, 150.0], 2.0, 0.06)
+	_sfx["hum"] = _smp_stream("hum", 0.36, true) if _has("hum") else _loop([50.0, 100.0, 150.0], 2.0, 0.06)
 	_sfx["breath"] = _breath()
 	_sfx["drone"] = _loop([41.0, 55.0, 61.7], 4.0, 0.05)
+	if _has("creak_1"):
+		_sfx["creak2"] = _smp_stream("creak_2")
+		_sfx["creak3"] = _smp_stream("creak_3")
+	if _has("amb"):
+		_sfx["amb"] = _smp_stream("amb", 0.9)
 
 
 func sfx(id: String, volume_db := 0.0) -> void:
 	if not _sfx.has(id):
 		return
-	if id == "step" and randf() < 0.5:
-		id = "step2"
+	if id == "step":
+		var r := randf()
+		id = "step2" if r < 0.34 else ("step3" if r < 0.6 and _sfx.has("step3") else "step")
+	elif id == "paper" and _sfx.has("paper2") and randf() < 0.45:
+		id = "paper2"
+	elif id == "creak" and _sfx.has("creak2"):
+		id = ["creak", "creak2", "creak3"][randi() % 3]
 	for p in _players:
 		if not p.playing:
 			p.stream = _sfx[id]
 			p.volume_db = volume_db
-			p.pitch_scale = randf_range(0.88, 1.12) if id.begins_with("step") else 1.0
+			p.pitch_scale = randf_range(0.9, 1.1) if id.begins_with("step") else (randf_range(0.95, 1.05) if id.begins_with("paper") else 1.0)
 			p.play()
 			return
 
@@ -458,7 +682,12 @@ func _gen_lever() -> AudioStreamWAV:
 		v += _boom(t - 0.17, 220.0, 110.0, 30.0, 20.0) * 0.45
 		v += _ring(t - 0.17, [1250.0, 2310.0], 30.0) * 0.2
 		out[i] = v
-	return _finish(out, 0.6, 0.04)
+	if _has("latch"):
+		for i in n:
+			out[i] *= 0.5
+		_mix(out, "latch", 0.0, 1.0)
+		_mix(out, "metal_click", 0.17, 0.8)
+	return _finish(out, 0.7, 0.04)
 
 
 ## بداية اللعبة: ضربة عميقة + رنين معدني + صاعد توتر منفّر
@@ -598,6 +827,13 @@ func _gen_door() -> AudioStreamWAV:
 		v += _boom(t - 1.62, 130.0, 52.0, 22.0, 13.0) * 0.9
 		v += _ring(t - 1.62, [420.0, 1130.0, 2100.0], 9.0) * 0.22
 		out[i] = v
+	if _has("creak_door"):
+		for i in n:
+			out[i] *= 0.62
+		_mix(out, "creak_door", 0.05, 1.1)
+		_mix(out, "iron", 0.7, 0.35)
+		_mix(out, "thud_a", 1.6, 0.9)
+		_mix(out, "latch", 1.63, 0.8)
 	return _finish(out, 0.85, 0.1)
 
 
@@ -625,7 +861,14 @@ func _gen_power() -> AudioStreamWAV:
 		v += _ring(t, [1500.0, 2600.0], 30.0) * 0.2
 		v += _boom(t - 1.9, 180.0, 80.0, 40.0, 22.0) * 0.6
 		out[i] = v
-	return _finish(out, 0.75, 0.1)
+	if _has("powerup"):
+		for i in n:
+			out[i] *= 0.6
+		_mix(out, "powerup", 0.0, 0.7)
+		for st in [0.35, 0.95, 1.45, 1.75]:
+			_mix(out, "spark", st, 0.9)
+		_mix(out, "switch_on", 1.88, 1.2)
+	return _finish(out, 0.8, 0.1)
 
 
 ## صرير معدن/خشب: أنين بطيء بتذبذب تردد
@@ -659,6 +902,11 @@ func _gen_far_thump() -> AudioStreamWAV:
 		var t := float(i) / RATE
 		lp = lerpf(lp, rng.randf() * 2.0 - 1.0, 0.03)
 		out[i] = _boom(t, 60.0, 30.0, 8.0, 3.0) * 0.9 + lp * exp(-5.0 * t) * 0.6
+	if _has("thud_a"):
+		for i in n:
+			out[i] *= 0.5
+		_mix(out, "thud_a", 0.0, 1.0)
+		_mix(out, "thud_b", 0.5, 0.6)
 	return _finish(out, 0.7, 0.2)
 
 
@@ -672,6 +920,11 @@ func _gen_far_clang() -> AudioStreamWAV:
 		var v := _ring(t, [180.0, 433.0, 911.0, 1530.0, 2230.0], 2.0)
 		lp = lerpf(lp, v, 0.3)
 		out[i] = lp
+	if _has("bong"):
+		for i in n:
+			out[i] *= 0.45
+		_mix(out, "bong", 0.0, 1.0)
+		_mix(out, "clang_a", 0.02, 0.5)
 	return _finish(out, 0.6, 0.2)
 
 

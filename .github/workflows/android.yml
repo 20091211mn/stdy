@@ -54,6 +54,8 @@ jobs:
           echo "GODOT_ANDROID_KEYSTORE_RELEASE_PASSWORD=sharedmind" >> $GITHUB_ENV
           sed -i "s/^version\/code=.*/version\/code=$((100 + ${{ github.run_number }}))/" export_presets.cfg
           sed -i "s/^version\/name=.*/version\/name=\"0.2.${{ github.run_number }}\"/" export_presets.cfg
+          # رقم البناء داخل اللعبة (للمقارنة مع أحدث إصدار عند فحص التحديثات)
+          sed -i "s/^const NUMBER := .*/const NUMBER := ${{ github.run_number }}/" scripts/build_info.gd
 
       - name: Fetch realistic CC0 assets (Poly Haven)
         run: python3 tools/fetch_assets.py || true
@@ -92,13 +94,7 @@ jobs:
         with:
           tag_name: v0.2.${{ github.run_number }}
           name: "SHARED MIND 0.2.${{ github.run_number }}"
-          body: |
-            ## ثبّت اللعبة على هاتفك
-            1. اضغط على **SharedMind.apk** بالأسفل لتحميله.
-            2. افتح الملف واسمح بالتثبيت من مصادر غير معروفة إذا طلب الهاتف ذلك.
-            3. العب! (للعب الجماعي: كل الأجهزة على نفس الـ Hotspot أو الـ Wi-Fi)
-
-            SHARED MIND — لعبة ألغاز تعاونية لـ 2–4 لاعبين. التحديثات تُثبَّت فوق النسخة السابقة.
+          body_path: release_notes.md
           files: build/SharedMind.apk
           make_latest: true
 

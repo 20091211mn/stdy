@@ -78,7 +78,13 @@ var _drip_t := 6.0
 var _scare_t := 30.0
 
 
+var _play_time := 0.0
+
+
 func _ready() -> void:
+	App.apply_quality(get_viewport())
+	if not get_tree().root.has_meta("shots"):
+		App.stat_add("games")
 	_build_environment()
 	_build_room()
 	_build_partition()
@@ -493,6 +499,8 @@ func _on_state(key: String, value: Variant, quiet: bool) -> void:
 		"done":
 			if value and hud:
 				_timer_running = false
+				if not get_tree().root.has_meta("shots"):
+					App.stat_add("wins")
 				var extra := ""
 				if _elapsed > 5.0:
 					if App.best_time <= 0.0 or _elapsed < App.best_time:
@@ -705,7 +713,14 @@ func _update_objective() -> void:
 	hud.set_objective(t)
 
 
+func _exit_tree() -> void:
+	if _play_time > 1.0 and not get_tree().root.has_meta("shots"):
+		App.stat_add("play_time", _play_time)
+		App.save_settings()
+
+
 func _process(delta: float) -> void:
+	_play_time += delta
 	# التلميح
 	if hud:
 		hud.show_prompt(_prompt_for(_focus) if _focus != "" and not hud.is_blocking() else "")
@@ -738,7 +753,7 @@ func _process(delta: float) -> void:
 	_scare_t -= delta
 	if _scare_t <= 0.0:
 		_scare_t = randf_range(22.0, 48.0)
-		var ids := ["whisper", "far_thump", "far_clang", "whisper"]
+		var ids := ["whisper", "far_thump", "far_clang", "whisper", "amb", "creak2", "far_thump"]
 		var pick: String = ids[randi() % ids.size()]
 		var side := -1.0 if randf() < 0.5 else 1.0
 		App.sfx_at(pick, self, Vector3(side * randf_range(5.0, 6.5), 1.6, randf_range(-3.0, 3.0)),
@@ -790,8 +805,6 @@ func _build_environment() -> void:
 	env.fog_enabled = true
 	env.fog_light_color = Color(0.2, 0.22, 0.25)
 	env.fog_density = 0.012
-	if App.quality > 0:
-		RenderingServer.positional_soft_shadow_filter_set_quality(RenderingServer.SHADOW_QUALITY_SOFT_MEDIUM)
 	env.glow_enabled = App.quality > 0
 	env.glow_intensity = 0.6
 	env.glow_bloom = 0.05
@@ -857,6 +870,36 @@ func _build_room() -> void:
 	Build.box(self, Vector3(1.0, 2.0, 0.06), Vector3(-3.5, 1.0, -6.97), Build.mat("metal_green"), false)
 	Props.sign_plate(self, "الغرفة 2 — قريباً", Vector3(-3.5, 2.2, -6.93), Vector2(1.1, 0.24),
 		Color(0.09, 0.1, 0.11), Color(0.9, 0.9, 0.85), 52)
+	_build_ao()
+
+
+## تظليل زوايا الغرفة (حجب الضوء المحيط) بدل SSAO غير المتاح على الهاتف
+func _build_ao() -> void:
+	var fy := 0.007
+	var cy := 2.993
+	var xs := 5.975
+	var zs := 3.975
+	# أرضية: حول الجدران الأربعة
+	Build.ao_quad(self, Vector3(-xs, fy, -zs), Vector3(xs, fy, -zs), Vector3(0, 0, 0.7), 0.5)
+	Build.ao_quad(self, Vector3(-xs, fy, zs), Vector3(xs, fy, zs), Vector3(0, 0, -0.7), 0.5)
+	Build.ao_quad(self, Vector3(xs, fy, -zs), Vector3(xs, fy, zs), Vector3(-0.7, 0, 0), 0.5)
+	Build.ao_quad(self, Vector3(-xs, fy, -zs), Vector3(-xs, fy, zs), Vector3(0.7, 0, 0), 0.5)
+	# سقف
+	Build.ao_quad(self, Vector3(-xs, cy, -zs), Vector3(xs, cy, -zs), Vector3(0, 0, 0.6), 0.55)
+	Build.ao_quad(self, Vector3(-xs, cy, zs), Vector3(xs, cy, zs), Vector3(0, 0, -0.6), 0.55)
+	Build.ao_quad(self, Vector3(xs, cy, -zs), Vector3(xs, cy, zs), Vector3(-0.6, 0, 0), 0.55)
+	Build.ao_quad(self, Vector3(-xs, cy, -zs), Vector3(-xs, cy, zs), Vector3(0.6, 0, 0), 0.55)
+	# زوايا رأسية
+	for sx in [-1.0, 1.0]:
+		for sz in [-1.0, 1.0]:
+			Build.ao_quad(self, Vector3(sx * xs, 0.0, sz * (zs - 0.0)), Vector3(sx * xs, 3.0, sz * zs),
+				Vector3(-sx * 0.5, 0, 0), 0.32)
+			Build.ao_quad(self, Vector3(sx * xs, 0.0, sz * zs), Vector3(sx * xs, 3.0, sz * zs),
+				Vector3(0, 0, -sz * 0.5), 0.32)
+	# قاعدة الحاجز الأوسط من الجهتين
+	for side in [-1.0, 1.0]:
+		Build.ao_quad(self, Vector3(side * 0.08, fy, -zs), Vector3(side * 0.08, fy, 1.6), Vector3(side * 0.45, 0, 0), 0.45)
+		Build.ao_quad(self, Vector3(side * 0.08, fy, 3.0), Vector3(side * 0.08, fy, zs), Vector3(side * 0.45, 0, 0), 0.45)
 
 	# منطقة النهاية
 	var area := Area3D.new()
@@ -887,8 +930,10 @@ func _build_room() -> void:
 		l.light_energy = 1.0
 		l.light_color = Color(1.0, 0.9, 0.75)
 		l.light_volumetric_fog_energy = 0.8
-		l.shadow_enabled = App.quality > 0 and (i == 0 or i == 2)
+		# عالية: ظلال لكل المصابيح الأربعة. متوسطة: لمصباحين. منخفضة: بلا ظلال
+		l.shadow_enabled = App.quality >= 2 or (App.quality == 1 and (i == 0 or i == 2))
 		l.shadow_blur = 1.2
+		l.shadow_opacity = 0.88
 		add_child(l)
 		if i == 3:
 			_flicker_light = l
