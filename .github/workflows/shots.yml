@@ -54,6 +54,10 @@ jobs:
               --rendering-method gl_compatibility --rendering-driver opengl3 --resolution 1560x720 \
               --path . -s tools/shots.gd -- shots_out 2>&1 | tee shots_gl.log || true
           fi
+          # الشخصيات في تشغيل منفصل: تحميلها يتعطل أحياناً على CI فلا نخسر بقية اللقطات
+          xvfb-run -a -s "-screen 0 1700x900x24" timeout 240 ./godot --audio-driver Dummy \
+            --rendering-method mobile --rendering-driver vulkan --resolution 1560x720 \
+            --path . -s tools/shots.gd -- shots_out chars 40 2>&1 | tee shots_chars.log || true
           ls -la shots_out || true
           if grep -E "SCRIPT ERROR|Parse Error|Compile Error|Failed to load script" shots*.log; then
             echo "::error::Script errors while rendering"

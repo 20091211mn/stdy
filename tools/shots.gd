@@ -5,12 +5,17 @@ extends SceneTree
 var _out := "shots_out"
 var _n := 0
 var _game: Node
+var _mode := "main" # main = القائمة والغرفة، chars = الشخصيات فقط (تُشغَّل منفصلة لأن تحميلها يتعطل أحياناً على CI)
 
 
 func _initialize() -> void:
 	var args := OS.get_cmdline_user_args()
 	if args.size() > 0:
 		_out = args[0]
+	if args.size() > 1:
+		_mode = args[1]
+	if args.size() > 2:
+		_n = int(args[2])
 	DirAccess.make_dir_recursive_absolute(_out)
 	root.set_meta("shots", true)
 	_run()
@@ -59,7 +64,7 @@ func _run() -> void:
 	var menu: Node = current_scene
 	var app: Node = root.get_node("App")
 	app.set("quality", 2)
-	if menu and menu.has_method("_show_settings"):
+	if _mode == "main" and menu and menu.has_method("_show_settings"):
 		menu.call("_show_rooms", "local")
 		await _wait(1.3)
 		await _snap("menu_rooms")
@@ -98,6 +103,12 @@ func _run() -> void:
 		await _wait(1.0)
 		await _snap("menu_howto")
 
+	if _mode == "chars" and menu and menu.has_method("_set_character"):
+		for ci in [1, 3]:
+			menu.call("_set_character", ci)
+			await _wait(4.0)
+			await _snap("menu_char%d" % (ci + 1))
+
 	# --- الغرفة (تجربة فردية)
 	net.call("host_game", true)
 	net.call("start_game")
@@ -106,6 +117,12 @@ func _run() -> void:
 	if _game == null or _game.name != "Game" or _game.get("hud") == null:
 		print("SHOT game scene not found or failed to load")
 		quit(1)
+		return
+
+	if _mode == "chars":
+		await _characters()
+		print("SHOTS DONE ", _n)
+		quit()
 		return
 
 	# منظور اللاعب كما في الهاتف (مع الواجهة)
@@ -138,23 +155,6 @@ func _run() -> void:
 	await _shot("tape_floor", Vector3(-1.7, 1.5, -2.6), Vector3(0.0, 0.0, -0.4), 62.0)
 	await _shot("own_shadow", Vector3(-3.0, 1.62, 0.8), Vector3(-3.0, 0.0, 1.5), 72.0)
 
-	# --- الشخصيات الأربع: وقوف ومشي
-	var cm = load("res://scripts/character_model.gd")
-	var line := []
-	for i in 4:
-		var m = cm.new()
-		_game.add_child(m)
-		m.position = Vector3(-4.5 + i * 0.95, 0, -1.2)
-		m.rotation.y = PI
-		m.setup(i)
-		var spd := 2.3 if i % 2 == 1 else 0.0
-		for k in 14:
-			m.animate(0.04, spd)
-		line.append(m)
-	await _shot("characters", Vector3(-3.0, 1.5, 2.0), Vector3(-3.0, 0.95, -1.2), 54.0)
-	await _shot("characters_close", Vector3(-3.6, 1.55, 0.2), Vector3(-3.6, 1.55, -1.2), 40.0)
-	for m in line:
-		m.queue_free()
 	var hh = _game.get("hud")
 	hh.call("say", "هنا المشرف. الصندوق الأحمر يحتاج فيوزاً... ابحثوا جيداً.")
 	await _wait(1.8)
@@ -173,17 +173,26 @@ func _run() -> void:
 	await _wait(3.2)
 	await _shot("door_open", Vector3(-3.5, 1.5, -1.6), Vector3(-3.5, 1.4, -4.6), 66.0)
 
-	# --- القائمة مرة أخرى: تبديل الشخصية (في النهاية كي لا يعطّل بقية اللقطات)
-	change_scene_to_file("res://scenes/main_menu.tscn")
-	await _wait(3.5)
-	var menu2: Node = current_scene
-	if menu2 and menu2.has_method("_set_character"):
-		menu2.call("_set_character", 1)
-		await _wait(4.0)
-		await _snap("menu_char2")
-		menu2.call("_set_character", 3)
-		await _wait(4.0)
-		await _snap("menu_char4")
-
 	print("SHOTS DONE ", _n)
 	quit()
+
+
+func _characters() -> void:
+	# الشخصيات الأربع: وقوف ومشي
+	var cm = load("res://scripts/character_model.gd")
+	var line := []
+	for i in 4:
+		var m = cm.new()
+		_game.add_child(m)
+		m.position = Vector3(-4.5 + i * 0.95, 0, -1.2)
+		m.rotation.y = PI
+		m.setup(i)
+		var spd := 2.3 if i % 2 == 1 else 0.0
+		for k in 14:
+			m.animate(0.04, spd)
+		line.append(m)
+	await _shot("characters", Vector3(-3.0, 1.5, 2.0), Vector3(-3.0, 0.95, -1.2), 54.0)
+	await _shot("characters_close", Vector3(-3.6, 1.55, 0.2), Vector3(-3.6, 1.55, -1.2), 40.0)
+	for m in line:
+		m.queue_free()
+
