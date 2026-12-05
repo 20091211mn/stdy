@@ -698,7 +698,7 @@ func _set_chars_enabled(on: bool) -> void:
 
 
 func _isolate(s: String) -> String:
-	return "⁦" + s + "⁩"
+	return char(0x2066) + s + char(0x2069)
 
 
 ## زر الرجوع في أندرويد
