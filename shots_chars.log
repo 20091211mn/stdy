@@ -1,0 +1,17 @@
+Godot Engine v4.7.2.stable.official.ed1daf0bf - https://godotengine.org
+Vulkan 1.4.354 - Forward Mobile - Using Device #0: Unknown - llvmpipe (LLVM 22.1.2, 256 bits)
+
+WARNING: Volumetric fog is only available when using the Forward+ renderer.
+     at: environment_set_volumetric_fog (servers/rendering/storage/environment_storage.cpp:458)
+     GDScript backtrace (most recent call first):
+         [0] _build_corridor (res://scripts/main_menu.gd:531)
+         [1] _build_frame (res://scripts/main_menu.gd:80)
+         [2] _ready (res://scripts/main_menu.gd:51)
+SHOT shots_out/41_menu.jpg (1560, 720) err=0
+SHOT shots_out/42_menu_char2.jpg (1560, 720) err=0
+SHOT shots_out/43_menu_char4.jpg (1560, 720) err=0
+SHOT shots_out/44_characters.jpg (1560, 720) err=0
+SHOT shots_out/45_characters_close.jpg (1560, 720) err=0
+SHOTS DONE 45
+WARNING: 3 ObjectDB instances were leaked at exit (run with `--verbose` for details).
+   at: cleanup (core/object/object.cpp:2536)
