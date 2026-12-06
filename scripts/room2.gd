@@ -85,13 +85,21 @@ var _names := {}
 func _ready() -> void:
 	App.apply_quality(get_viewport())
 	_elapsed = Net.carried_time
+	var t0 := Time.get_ticks_msec()
+	var shots_mode: bool = get_tree().root.has_meta("shots")
 	_build_environment()
 	_build_room()
+	if shots_mode:
+		print("R2 env+room ", Time.get_ticks_msec() - t0)
 	_build_secret()
 	_build_shelves()
+	if shots_mode:
+		print("R2 secret+shelves ", Time.get_ticks_msec() - t0)
 	_build_furniture()
 	_build_puzzles()
 	_build_atmosphere()
+	if shots_mode:
+		print("R2 furniture+puzzles+atmosphere ", Time.get_ticks_msec() - t0)
 
 	players_node = Node3D.new()
 	players_node.name = "Players"
@@ -162,6 +170,8 @@ func _check_start() -> void:
 			"id": id, "name": Net.players[id]["name"], "char": Net.players[id]["char"],
 			"pos": pos, "yaw": 0.0 if south else PI,
 		})
+	if get_tree().root.has_meta("shots"):
+		print("R2 players spawned")
 	get_tree().create_timer(4.0).timeout.connect(func() -> void:
 		if Net.solo:
 			_say.rpc("استيقظتَ في مكتبة قديمة. الباب خلفك اختفى. ابحث عن شيء يكشف ما لا تراه العين.")

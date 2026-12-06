@@ -125,6 +125,10 @@ func _run() -> void:
 		quit()
 		return
 
+	if _mode == "room2":
+		await _room2()
+		return
+
 	# منظور اللاعب كما في الهاتف (مع الواجهة)
 	var h = _game.get("hud")
 	if h:
@@ -181,9 +185,21 @@ func _run() -> void:
 	await _shot("door2_open", Vector3(-3.5, 1.5, -5.0), Vector3(-3.5, 1.2, -9.5), 66.0)
 	await _shot("airlock", Vector3(-3.5, 1.6, -7.4), Vector3(-3.5, 1.2, -10.4), 70.0)
 
+	print("SHOTS DONE ", _n)
+	quit()
+
+
+func _room2() -> void:
+	var net: Node = root.get_node("Net")
 	# --- الغرفة 2: المكتبة
 	net.call("goto_room2", 0.0)
-	await _wait(7.0)
+	var t0 := Time.get_ticks_msec()
+	for i in 12:
+		await _wait(2.0)
+		print("R2WAIT ", i, " frames=", Engine.get_frames_drawn(), " ms=", Time.get_ticks_msec() - t0,
+			" scene=", current_scene.name if current_scene else "null")
+		if current_scene and current_scene.name == "Room2" and i >= 2:
+			break
 	_game = current_scene
 	if _game == null or _game.name != "Room2" or _game.get("hud") == null:
 		print("SHOT room2 scene not found or failed to load")

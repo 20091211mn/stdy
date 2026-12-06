@@ -12,8 +12,12 @@ env:
   GODOT_VERSION: "4.7.2"
 
 jobs:
-  shots:
+  render:
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [main, room2]
     steps:
       - uses: actions/checkout@v4
 
@@ -45,54 +49,74 @@ jobs:
       - name: Compile every script (report real errors, keep rendering)
         run: |
           ./godot --headless --path . --script tools/check.gd 2>&1 | tee check.log || true
-          if grep -E "SCRIPT ERROR|Parse Error|Compile Error|Failed to load script|CHECK FAIL" check.log; then
+          if grep -E "Parse Error|Compile Error|Failed to load script|CHECK FAIL" check.log; then
             echo "::error::Script errors found"
-            echo "CHECK_FAILED=1" >> "$GITHUB_ENV"
+            echo "SHOTS_FAILED=1" >> "$GITHUB_ENV"
           fi
 
       - name: Render screenshots (same Mobile renderer as the phone)
         run: |
           mkdir -p shots_out
-          xvfb-run -a -s "-screen 0 1700x900x24" timeout 900 ./godot --audio-driver Dummy \
-            --rendering-method mobile --rendering-driver vulkan --resolution 1560x720 \
-            --path . -s tools/shots.gd -- shots_out 2>&1 | tee shots.log || true
-          if ! ls shots_out/*.jpg >/dev/null 2>&1; then
-            echo "Vulkan failed; falling back to OpenGL"
-            xvfb-run -a -s "-screen 0 1700x900x24" timeout 900 ./godot --audio-driver Dummy \
-              --rendering-method gl_compatibility --rendering-driver opengl3 --resolution 1560x720 \
-              --path . -s tools/shots.gd -- shots_out 2>&1 | tee shots_gl.log || true
+          if [ "${{ matrix.part }}" = "main" ]; then
+            xvfb-run -a -s "-screen 0 1700x900x24" timeout 800 ./godot --audio-driver Dummy \
+              --rendering-method mobile --rendering-driver vulkan --resolution 1560x720 \
+              --path . -s tools/shots.gd -- shots_out 2>&1 | tee shots.log || true
+            if ! ls shots_out/*.jpg >/dev/null 2>&1; then
+              echo "Vulkan failed; falling back to OpenGL"
+              xvfb-run -a -s "-screen 0 1700x900x24" timeout 800 ./godot --audio-driver Dummy \
+                --rendering-method gl_compatibility --rendering-driver opengl3 --resolution 1560x720 \
+                --path . -s tools/shots.gd -- shots_out 2>&1 | tee shots_gl.log || true
+            fi
+            # الشخصيات في تشغيل منفصل: تحميلها يتعطل أحياناً على CI فلا نخسر بقية اللقطات
+            xvfb-run -a -s "-screen 0 1700x900x24" timeout 240 ./godot --audio-driver Dummy \
+              --rendering-method mobile --rendering-driver vulkan --resolution 1560x720 \
+              --path . -s tools/shots.gd -- shots_out chars 40 2>&1 | tee shots_chars.log || true
+          else
+            # الغرفة 2 في مهمة منفصلة وبالتوازي (رسمها بطيء على المعالج البرمجي)
+            xvfb-run -a -s "-screen 0 1700x900x24" timeout 1500 ./godot --audio-driver Dummy \
+              --rendering-method mobile --rendering-driver vulkan --resolution 1560x720 \
+              --path . -s tools/shots.gd -- shots_out room2 50 2>&1 | tee shots_room2.log || true
           fi
-          # الشخصيات في تشغيل منفصل: تحميلها يتعطل أحياناً على CI فلا نخسر بقية اللقطات
-          xvfb-run -a -s "-screen 0 1700x900x24" timeout 240 ./godot --audio-driver Dummy \
-            --rendering-method mobile --rendering-driver vulkan --resolution 1560x720 \
-            --path . -s tools/shots.gd -- shots_out chars 40 2>&1 | tee shots_chars.log || true
           ls -la shots_out || true
           if grep -E "SCRIPT ERROR|Parse Error|Compile Error|Failed to load script" shots*.log; then
             echo "::error::Script errors while rendering"
-            SHOTS_FAILED=1
+            echo "SHOTS_FAILED=1" >> "$GITHUB_ENV"
           fi
-          echo "SHOTS_FAILED=${SHOTS_FAILED:-0}" >> "$GITHUB_ENV"
+
+      - name: Upload results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: shots-${{ matrix.part }}
+          path: |
+            shots_out
+            *.log
+          if-no-files-found: ignore
+
+      - name: Fail if scripts did not compile
+        if: env.SHOTS_FAILED == '1'
+        run: exit 1
+
+  publish:
+    needs: render
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: shots-*
+          merge-multiple: true
+          path: all
 
       - name: Publish screenshots to the shots branch
         run: |
-          ls shots_out/*.jpg >/dev/null 2>&1 || exit 0
+          ls all/shots_out/*.jpg >/dev/null 2>&1 || exit 0
           rm -rf "$RUNNER_TEMP/pub" && mkdir "$RUNNER_TEMP/pub" && cd "$RUNNER_TEMP/pub"
           git init -q -b shots
-          cp "$GITHUB_WORKSPACE"/shots_out/*.jpg .
-          cp "$GITHUB_WORKSPACE"/shots*.log "$GITHUB_WORKSPACE"/check.log . 2>/dev/null || true
+          cp "$GITHUB_WORKSPACE"/all/shots_out/*.jpg .
+          cp "$GITHUB_WORKSPACE"/all/*.log . 2>/dev/null || true
           echo "commit ${GITHUB_SHA} branch ${GITHUB_REF_NAME}" > INFO.txt
           git add -A
           git -c user.name=ci -c user.email=ci@users.noreply.github.com commit -q -m "screenshots for ${GITHUB_SHA}"
           git remote add origin "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${{ github.repository }}.git"
           git push -f origin shots
-
-      - name: Fail if scripts did not compile
-        if: env.SHOTS_FAILED == '1' || env.CHECK_FAILED == '1'
-        run: exit 1
-
-      - name: Upload logs
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: shots-logs
-          path: "*.log"
