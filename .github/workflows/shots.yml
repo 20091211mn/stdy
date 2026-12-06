@@ -42,6 +42,14 @@ jobs:
             exit 1
           fi
 
+      - name: Compile every script (report real errors, keep rendering)
+        run: |
+          ./godot --headless --path . --script tools/check.gd 2>&1 | tee check.log || true
+          if grep -E "SCRIPT ERROR|Parse Error|Compile Error|Failed to load script|CHECK FAIL" check.log; then
+            echo "::error::Script errors found"
+            echo "CHECK_FAILED=1" >> "$GITHUB_ENV"
+          fi
+
       - name: Render screenshots (same Mobile renderer as the phone)
         run: |
           mkdir -p shots_out
@@ -71,7 +79,7 @@ jobs:
           rm -rf "$RUNNER_TEMP/pub" && mkdir "$RUNNER_TEMP/pub" && cd "$RUNNER_TEMP/pub"
           git init -q -b shots
           cp "$GITHUB_WORKSPACE"/shots_out/*.jpg .
-          cp "$GITHUB_WORKSPACE"/shots*.log . 2>/dev/null || true
+          cp "$GITHUB_WORKSPACE"/shots*.log "$GITHUB_WORKSPACE"/check.log . 2>/dev/null || true
           echo "commit ${GITHUB_SHA} branch ${GITHUB_REF_NAME}" > INFO.txt
           git add -A
           git -c user.name=ci -c user.email=ci@users.noreply.github.com commit -q -m "screenshots for ${GITHUB_SHA}"
@@ -79,7 +87,7 @@ jobs:
           git push -f origin shots
 
       - name: Fail if scripts did not compile
-        if: env.SHOTS_FAILED == '1'
+        if: env.SHOTS_FAILED == '1' || env.CHECK_FAILED == '1'
         run: exit 1
 
       - name: Upload logs

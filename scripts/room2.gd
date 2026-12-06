@@ -213,7 +213,7 @@ func _spawn_player(data: Variant) -> Node:
 		get_tree().create_timer(5.0).timeout.connect(func() -> void:
 			if is_instance_valid(hud):
 				hud.show_tip("المس الأشياء للتفاعل  ·  العصا يساراً للحركة  ·  اسحب يميناً للنظر" if hud.touch
-					else "للحركة: ⁦WASD⁩\nللنظر: الفأرة\nللتفاعل: ⁦E⁩ أو النقر", 8.0))
+					else "للحركة: \u2066WASD\u2069\nللنظر: الفأرة\nللتفاعل: \u2066E\u2069 أو النقر", 8.0))
 	return p
 
 
