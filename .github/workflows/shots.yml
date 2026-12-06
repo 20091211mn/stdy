@@ -45,12 +45,12 @@ jobs:
       - name: Render screenshots (same Mobile renderer as the phone)
         run: |
           mkdir -p shots_out
-          xvfb-run -a -s "-screen 0 1700x900x24" timeout 400 ./godot --audio-driver Dummy \
+          xvfb-run -a -s "-screen 0 1700x900x24" timeout 900 ./godot --audio-driver Dummy \
             --rendering-method mobile --rendering-driver vulkan --resolution 1560x720 \
             --path . -s tools/shots.gd -- shots_out 2>&1 | tee shots.log || true
           if ! ls shots_out/*.jpg >/dev/null 2>&1; then
             echo "Vulkan failed; falling back to OpenGL"
-            xvfb-run -a -s "-screen 0 1700x900x24" timeout 400 ./godot --audio-driver Dummy \
+            xvfb-run -a -s "-screen 0 1700x900x24" timeout 900 ./godot --audio-driver Dummy \
               --rendering-method gl_compatibility --rendering-driver opengl3 --resolution 1560x720 \
               --path . -s tools/shots.gd -- shots_out 2>&1 | tee shots_gl.log || true
           fi

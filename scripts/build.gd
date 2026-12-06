@@ -477,10 +477,10 @@ static func interact_body(parent: Node3D, iid: String, size: Vector3, pos: Vecto
 
 
 static func label3d(parent: Node3D, text: String, pos: Vector3, size := 48, color := Color.WHITE,
-		rot_deg := Vector3.ZERO, shaded := false, px := 0.002) -> Label3D:
+		rot_deg := Vector3.ZERO, shaded := false, px := 0.002, fnt: Font = null) -> Label3D:
 	var l := Label3D.new()
 	l.text = text
-	l.font = App.font
+	l.font = fnt if fnt != null else App.font
 	l.font_size = size
 	l.pixel_size = px
 	l.modulate = color
@@ -562,3 +562,166 @@ static func model(parent: Node3D, slot: String, pos: Vector3, yaw_deg: float, bo
 	# الأبعاد الفعلية بعد الملاءمة (في فضاء الغلاف) لوضع أغراض فوقه بدقة
 	wrap.set_meta("size", bb.size * s)
 	return wrap
+
+
+# ------------------------------------------------------------ نصوص وإضاءة وتفاصيل إضافية
+
+## يصغّر حجم الخط حتى يتسع النص ضمن عرض معيّن (بالأمتار)
+static func fit_size(text: String, fnt: Font, size: int, px: float, max_w: float) -> int:
+	if fnt == null or text == "":
+		return size
+	var widest := 0.0
+	for line in text.split("\n"):
+		widest = maxf(widest, fnt.get_string_size(line, HORIZONTAL_ALIGNMENT_LEFT, -1, size).x)
+	var w := widest * px
+	if w <= max_w or w <= 0.0:
+		return size
+	return maxi(10, int(size * max_w / w))
+
+
+## أعلى نقطة في نموذج (بفضاء الغلاف المحلي): متوسط رؤوس أعلى 5 سم. تُستعمل لوضع ضوء داخل رأس المصباح.
+static func model_top(wrap: Node3D) -> Vector3:
+	var maxy := -1.0e9
+	var pts := PackedVector3Array()
+	var inv := wrap.global_transform.affine_inverse()
+	var stack: Array = [wrap]
+	while stack.size() > 0:
+		var cur: Node = stack.pop_back()
+		for c in cur.get_children():
+			stack.append(c)
+		var mi := cur as MeshInstance3D
+		if mi and mi.mesh:
+			var xf: Transform3D = inv * mi.global_transform
+			for s in mi.mesh.get_surface_count():
+				var arr := mi.mesh.surface_get_arrays(s)
+				if arr.size() <= Mesh.ARRAY_VERTEX or arr[Mesh.ARRAY_VERTEX] == null:
+					continue
+				var vs: PackedVector3Array = arr[Mesh.ARRAY_VERTEX]
+				for v in vs:
+					var w: Vector3 = xf * v
+					pts.append(w)
+					maxy = maxf(maxy, w.y)
+	if pts.is_empty():
+		return Vector3(0, 0.4, 0)
+	var sum := Vector3.ZERO
+	var n := 0
+	for p in pts:
+		if p.y >= maxy - 0.05:
+			sum += p
+			n += 1
+	var c := sum / maxf(1.0, float(n))
+	return Vector3(c.x, maxy, c.z)
+
+
+## هالة ضوء ناعمة (تظهر دائماً باتجاه الكاميرا) حول مصباح
+static func glow_sprite(parent: Node3D, pos: Vector3, size: float, color: Color) -> MeshInstance3D:
+	if not _cache.has("glow_tex"):
+		var g := Gradient.new()
+		g.offsets = PackedFloat32Array([0.0, 0.22, 0.55, 1.0])
+		g.colors = PackedColorArray([Color(1, 1, 1, 1), Color(1, 1, 1, 0.42), Color(1, 1, 1, 0.1), Color(1, 1, 1, 0)])
+		var gt := GradientTexture2D.new()
+		gt.gradient = g
+		gt.fill = GradientTexture2D.FILL_RADIAL
+		gt.fill_from = Vector2(0.5, 0.5)
+		gt.fill_to = Vector2(1.0, 0.5)
+		gt.width = 128
+		gt.height = 128
+		_cache["glow_tex"] = gt
+	var q := QuadMesh.new()
+	q.size = Vector2(size, size)
+	var m := StandardMaterial3D.new()
+	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	m.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+	m.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED
+	m.albedo_texture = _cache["glow_tex"]
+	m.albedo_color = color
+	var mi := MeshInstance3D.new()
+	mi.mesh = q
+	mi.material_override = m
+	mi.position = pos
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	parent.add_child(mi)
+	return mi
+
+
+## مخروط ضوئي خافت (شعاع ضوء مرئي) من مصباح نحو الأسفل. pos = مركز المخروط.
+static func light_cone(parent: Node3D, pos: Vector3, height: float, bottom_radius: float,
+		color: Color) -> MeshInstance3D:
+	if not _cache.has("cone_tex"):
+		var g := Gradient.new()
+		g.offsets = PackedFloat32Array([0.0, 0.5, 1.0])
+		g.colors = PackedColorArray([Color(1, 1, 1, 0.6), Color(1, 1, 1, 0.16), Color(1, 1, 1, 0.0)])
+		var gt := GradientTexture2D.new()
+		gt.gradient = g
+		gt.fill = GradientTexture2D.FILL_LINEAR
+		gt.fill_from = Vector2(0, 0)
+		gt.fill_to = Vector2(0, 1)
+		gt.width = 4
+		gt.height = 64
+		_cache["cone_tex"] = gt
+	var cm := CylinderMesh.new()
+	cm.top_radius = 0.02
+	cm.bottom_radius = bottom_radius
+	cm.height = height
+	cm.radial_segments = 24
+	cm.rings = 1
+	cm.cap_top = false
+	cm.cap_bottom = false
+	var m := StandardMaterial3D.new()
+	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	m.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+	m.cull_mode = BaseMaterial3D.CULL_DISABLED
+	m.albedo_texture = _cache["cone_tex"]
+	m.albedo_color = color
+	var mi := MeshInstance3D.new()
+	mi.mesh = cm
+	mi.material_override = m
+	mi.position = pos
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	parent.add_child(mi)
+	return mi
+
+
+## نسيج سجادة بزخرفة وإطار (للمكتبة)
+static func carpet_texture() -> ImageTexture:
+	if _cache.has("carpet_tex"):
+		return _cache["carpet_tex"]
+	var w := 256
+	var h := 384
+	var img := Image.create(w, h, false, Image.FORMAT_RGB8)
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 91
+	var field := Color(0.36, 0.07, 0.06)
+	var dark := Color(0.2, 0.04, 0.04)
+	var gold := Color(0.62, 0.48, 0.2)
+	var green := Color(0.1, 0.22, 0.17)
+	for y in h:
+		for x in w:
+			var n := rng.randf_range(-0.03, 0.03)
+			var c := field
+			var ex := mini(x, w - 1 - x)
+			var ey := mini(y, h - 1 - y)
+			var e := mini(ex, ey)
+			if e < 10:
+				c = dark
+			elif e < 14:
+				c = gold
+			elif e < 36:
+				c = green if ((x / 12 + y / 12) % 2 == 0) else dark
+			elif e < 40:
+				c = gold
+			else:
+				# لوزة مركزية وزخارف متكررة
+				var dx := absf(x - w / 2.0) / (w / 2.0)
+				var dy := absf(y - h / 2.0) / (h / 2.0)
+				if dx * 1.45 + dy < 0.78:
+					c = dark if (int((dx + dy) * 14.0) % 2 == 0) else gold.darkened(0.25)
+				elif ((x / 16) + (y / 16)) % 2 == 0:
+					c = field.lightened(0.05)
+			img.set_pixel(x, y, Color(c.r + n, c.g + n * 0.6, c.b + n * 0.6))
+	img.generate_mipmaps()
+	var tex := ImageTexture.create_from_image(img)
+	_cache["carpet_tex"] = tex
+	return tex

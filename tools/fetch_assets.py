@@ -18,6 +18,7 @@ TEXTURES = {
     "metal_green": (["green_metal", "painted_metal", "metal"], "metal"),
 }
 MODELS = {
+    # الغرفة 1: المختبر
     "desk": ["office_desk", "desk", "table"],
     "chair": ["schoolchair_01", "wooden_chair"],
     "plant": ["potted_plant", "plant"],
@@ -25,20 +26,21 @@ MODELS = {
     "shelf": ["shelf_01", "wooden_bookshelf", "shelf"],
     "trash": ["metal_trash_can"],
     "micro": ["industrial_microscope"],
-    "chem": ["chemistry_set"],
     "extinguisher": ["korean_fire_extinguisher_01"],
     "cart": ["industrial_storage_cart"],
     "notepads": ["office_notepads"],
     "lamp": ["desk_lamp", "lamp"],
-    "tv": ["television_01", "television", "crt"],
-    "crate": ["wooden_crate_02", "wooden_crate_01", "wooden_crate"],
-    "barrel": ["barrel_01", "barrel"],
-    "locker": ["metal_locker", "locker", "metal_cabinet"],
-    "radio": ["boombox", "radio"],
-    "stool": ["wooden_stool_01", "stool"],
-    "bottle": ["brass_vase_01", "wine_bottle", "bottle"],
-    "phone": ["rotary_telephone", "telephone", "phone"],
-    "fan": ["industrial_fan", "desk_fan"],
+    "bunsen": ["bunsen_burner"],
+    "multimeter": ["retro_multimeter"],
+    "stationery": ["stationery_supplies"],
+    # الغرفة 2: المكتبة
+    "armchair": ["armchair_01", "modern_arm_chair_01"],
+    "bust": ["marble_bust_01"],
+    "trunk": ["treasure_chest"],
+    "teaset": ["tea_set_01"],
+    "magnifier": ["magnifying_glass_01"],
+    "encyclopedia": ["book_encyclopedia_set_01", "decorative_book_set_01"],
+    "oillamp": ["vintage_oil_lamp"],
 }
 
 # شخصيات بشرية واقعية (أفاتارات مبنية من صور حقيقية). تُحمَّل أثناء البناء ولا تُرفع إلى المستودع.

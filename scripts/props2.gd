@@ -1,0 +1,870 @@
+extends RefCounted
+## عناصر المكتبة (الغرفة 2): رفوف وكتب مدمجة في شبكة واحدة، شبكة حديدية، شموع وثريّا، مدفأة،
+## ساعة جد، لوح حجري، علبة عرض، لوحة شخصية «عيونها تتبعك»، مصباح فوق بنفسجي...
+## كل الدوال تبني داخل أب محلي: +Z هو وجه العنصر الأمامي (نحو الغرفة)، +Y للأعلى.
+
+const Build := preload("res://scripts/build.gd")
+
+static var _c := {}
+
+## (العمودي، المحور الأول، المحور الثاني) لكل وجه من وجوه الصندوق، بحيث t1 × t2 = العمودي
+const FACES := [
+	[Vector3(1, 0, 0), Vector3(0, 1, 0), Vector3(0, 0, 1)],
+	[Vector3(-1, 0, 0), Vector3(0, 0, 1), Vector3(0, 1, 0)],
+	[Vector3(0, 1, 0), Vector3(0, 0, 1), Vector3(1, 0, 0)],
+	[Vector3(0, -1, 0), Vector3(1, 0, 0), Vector3(0, 0, 1)],
+	[Vector3(0, 0, 1), Vector3(1, 0, 0), Vector3(0, 1, 0)],
+	[Vector3(0, 0, -1), Vector3(0, 1, 0), Vector3(1, 0, 0)],
+]
+
+
+# ------------------------------------------------------------------ مواد
+
+static func _m(color: Color, rough := 0.6, metal := 0.0) -> StandardMaterial3D:
+	var m := StandardMaterial3D.new()
+	m.albedo_color = color
+	m.roughness = rough
+	m.metallic = metal
+	return m
+
+
+static func dark_wood() -> StandardMaterial3D:
+	if _c.has("dwood"):
+		return _c["dwood"]
+	var m := Build.mat("wood").duplicate() as StandardMaterial3D
+	m.albedo_color = Color(0.5, 0.36, 0.27)
+	m.roughness = 0.55
+	_c["dwood"] = m
+	return m
+
+
+static func back_wood() -> StandardMaterial3D:
+	if _c.has("bwood"):
+		return _c["bwood"]
+	var m := _m(Color(0.09, 0.06, 0.045), 0.9)
+	_c["bwood"] = m
+	return m
+
+
+static func floor_wood() -> StandardMaterial3D:
+	if _c.has("fwood"):
+		return _c["fwood"]
+	var m := Build.mat("wood").duplicate() as StandardMaterial3D
+	m.albedo_color = Color(0.6, 0.47, 0.38)
+	m.roughness = 0.42
+	m.uv1_scale = Vector3(0.7, 0.7, 0.7)
+	_c["fwood"] = m
+	return m
+
+
+static func plaster() -> StandardMaterial3D:
+	if _c.has("plaster"):
+		return _c["plaster"]
+	var m := _m(Color(0.24, 0.2, 0.16), 0.95)
+	_c["plaster"] = m
+	return m
+
+
+static func brass() -> StandardMaterial3D:
+	if _c.has("brass"):
+		return _c["brass"]
+	var m := _m(Color(0.88, 0.68, 0.3), 0.36, 0.7)
+	_c["brass"] = m
+	return m
+
+
+static func iron() -> StandardMaterial3D:
+	if _c.has("iron"):
+		return _c["iron"]
+	var m := _m(Color(0.1, 0.1, 0.105), 0.5, 0.55)
+	_c["iron"] = m
+	return m
+
+
+static func stone() -> StandardMaterial3D:
+	if _c.has("stone"):
+		return _c["stone"]
+	var m := Build.mat("concrete").duplicate() as StandardMaterial3D
+	m.albedo_color = Color(0.8, 0.76, 0.68)
+	_c["stone"] = m
+	return m
+
+
+static func velvet(c: Color) -> StandardMaterial3D:
+	var key := "velvet_%d" % c.to_rgba32()
+	if _c.has(key):
+		return _c[key]
+	var m := _m(c, 0.95)
+	m.rim_enabled = true
+	m.rim = 0.5
+	m.rim_tint = 0.4
+	_c[key] = m
+	return m
+
+
+static func wallpaper() -> StandardMaterial3D:
+	if _c.has("wallpaper"):
+		return _c["wallpaper"]
+	var w := 128
+	var img := Image.create(w, w, false, Image.FORMAT_RGB8)
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 5
+	for y in w:
+		for x in w:
+			var u := float(x % 32) - 16.0
+			var v := float(y % 32) - 16.0
+			var d := absf(u) + absf(v)
+			var c := Color(0.1, 0.17, 0.13)
+			if d < 11.0 and d > 9.0:
+				c = Color(0.3, 0.24, 0.12)
+			elif d < 5.0:
+				c = Color(0.15, 0.25, 0.19)
+			elif d < 2.0:
+				c = Color(0.28, 0.23, 0.12)
+			if x % 32 == 0 or x % 32 == 31:
+				c = Color(0.24, 0.2, 0.1)
+			var n := rng.randf_range(-0.02, 0.02)
+			img.set_pixel(x, y, Color(c.r + n, c.g + n, c.b + n))
+	img.generate_mipmaps()
+	var m := StandardMaterial3D.new()
+	m.albedo_texture = ImageTexture.create_from_image(img)
+	m.roughness = 0.9
+	m.uv1_triplanar = true
+	m.uv1_scale = Vector3(1.3, 1.3, 1.3)
+	_c["wallpaper"] = m
+	return m
+
+
+static func book_mat() -> StandardMaterial3D:
+	if _c.has("bookmat"):
+		return _c["bookmat"]
+	var m := StandardMaterial3D.new()
+	m.vertex_color_use_as_albedo = true
+	m.vertex_color_is_srgb = true
+	m.roughness = 0.78
+	m.cull_mode = BaseMaterial3D.CULL_DISABLED
+	_c["bookmat"] = m
+	return m
+
+
+static func glass() -> StandardMaterial3D:
+	if _c.has("glass"):
+		return _c["glass"]
+	var m := StandardMaterial3D.new()
+	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	m.albedo_color = Color(0.8, 0.9, 0.95, 0.13)
+	m.roughness = 0.05
+	m.metallic_specular = 0.9
+	m.cull_mode = BaseMaterial3D.CULL_DISABLED
+	_c["glass"] = m
+	return m
+
+
+static func flame_mat() -> StandardMaterial3D:
+	if _c.has("flame"):
+		return _c["flame"]
+	var m := Build.emissive(Color(1.0, 0.74, 0.32), 4.5)
+	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	_c["flame"] = m
+	return m
+
+
+static func solid(parent: Node3D, size: Vector3, pos: Vector3) -> StaticBody3D:
+	var body := StaticBody3D.new()
+	body.position = pos
+	var cs := CollisionShape3D.new()
+	var sh := BoxShape3D.new()
+	sh.size = size
+	cs.shape = sh
+	body.add_child(cs)
+	parent.add_child(body)
+	return body
+
+
+static func _node(parent: Node3D, pos: Vector3, rot_deg := Vector3.ZERO) -> Node3D:
+	var n := Node3D.new()
+	n.position = pos
+	n.rotation_degrees = rot_deg
+	parent.add_child(n)
+	return n
+
+
+# ------------------------------------------------------------------ كتب ورفوف
+
+static func _add_box(st: SurfaceTool, c: Vector3, s: Vector3, col: Color, rot_z := 0.0) -> void:
+	var b := Basis(Vector3(0, 0, 1), rot_z)
+	var h := s / 2.0
+	for f in FACES:
+		var n: Vector3 = f[0]
+		var t1: Vector3 = f[1]
+		var t2: Vector3 = f[2]
+		var fc: Vector3 = c + b * (n * h)
+		var a1: Vector3 = b * (t1 * h)
+		var a2: Vector3 = b * (t2 * h)
+		var wn: Vector3 = b * n
+		var p0: Vector3 = fc - a1 - a2
+		var p1: Vector3 = fc + a1 - a2
+		var p2: Vector3 = fc + a1 + a2
+		var p3: Vector3 = fc - a1 + a2
+		var order: Array = [p0, p2, p1, p0, p3, p2]
+		for p: Vector3 in order:
+			st.set_color(col)
+			st.set_normal(wn)
+			st.add_vertex(p)
+
+
+## صف كتب واقف على رف (مدمج في شبكة واحدة بألوان رؤوس). pos = منتصف الصف على سطح الرف.
+static func book_row(parent: Node3D, pos: Vector3, width: float, depth: float, hmax: float, seed_v: int) -> MeshInstance3D:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = seed_v
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var pal: Array = [Color(0.36, 0.07, 0.06), Color(0.07, 0.2, 0.12), Color(0.1, 0.13, 0.3), Color(0.3, 0.19, 0.08),
+		Color(0.16, 0.15, 0.14), Color(0.36, 0.28, 0.14), Color(0.24, 0.07, 0.17), Color(0.12, 0.23, 0.24),
+		Color(0.45, 0.35, 0.22), Color(0.5, 0.12, 0.1)]
+	var gold := Color(0.78, 0.6, 0.24)
+	var label := Color(0.78, 0.72, 0.55)
+	var x := -width / 2.0 + 0.01
+	while x < width / 2.0 - 0.07:
+		if rng.randf() < 0.05 and x < width / 2.0 - 0.4:
+			# كتب مرصوصة أفقياً
+			var n := rng.randi_range(2, 4)
+			var sw := rng.randf_range(0.2, 0.28)
+			var yy := 0.0
+			for k in n:
+				var th := rng.randf_range(0.03, 0.055)
+				var col: Color = pal[rng.randi() % pal.size()]
+				var bd2 := depth * rng.randf_range(0.8, 0.95)
+				_add_box(st, Vector3(x + sw / 2.0 + rng.randf_range(-0.01, 0.01), yy + th / 2.0, (depth - bd2) / 2.0 - 0.01),
+					Vector3(sw, th, bd2), col, 0.0)
+				yy += th
+			x += sw + 0.03
+			continue
+		var bw := rng.randf_range(0.022, 0.058)
+		var bh := hmax * rng.randf_range(0.62, 1.0)
+		var bd := depth * rng.randf_range(0.8, 0.96)
+		var col2: Color = pal[rng.randi() % pal.size()]
+		col2 = col2.lightened(rng.randf_range(-0.04, 0.08))
+		var cz := (depth - bd) / 2.0 - rng.randf_range(0.0, 0.025)
+		var lean := 0.0
+		if rng.randf() < 0.05:
+			lean = rng.randf_range(-0.2, 0.2)
+		var pivot := Vector3(x + bw / 2.0, 0.0, cz)
+		var center: Vector3 = pivot + Basis(Vector3(0, 0, 1), lean) * Vector3(0, bh / 2.0, 0)
+		_add_box(st, center, Vector3(bw, bh, bd), col2, lean)
+		if absf(lean) < 0.001:
+			var zf := cz + bd / 2.0 + 0.001
+			var r := rng.randf()
+			if r < 0.55:
+				_add_box(st, Vector3(pivot.x, bh * 0.88, zf), Vector3(bw * 1.01, 0.012, 0.003), gold, 0.0)
+				_add_box(st, Vector3(pivot.x, bh * 0.1, zf), Vector3(bw * 1.01, 0.012, 0.003), gold, 0.0)
+			if r > 0.45 and bw > 0.03:
+				_add_box(st, Vector3(pivot.x, bh * 0.55, zf), Vector3(bw * 0.72, 0.05, 0.003), label, 0.0)
+		x += bw + rng.randf_range(0.0, 0.004)
+		if rng.randf() < 0.025:
+			x += rng.randf_range(0.05, 0.16)
+	var mi := MeshInstance3D.new()
+	mi.mesh = st.commit()
+	mi.material_override = book_mat()
+	mi.position = pos
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	parent.add_child(mi)
+	return mi
+
+
+## وحدة رفوف مكتبة (الواجهة نحو +Z المحلي). gap_row/gap_x/gap_w: فجوة في رف معيّن لوضع كتب تفاعلية.
+static func shelf_unit(parent: Node3D, pos: Vector3, yaw_deg: float, w := 1.9, h := 3.1, d := 0.42, seed_v := 1,
+		gap_row := -1, gap_x := 0.0, gap_w := 0.0, solid_body := true) -> Dictionary:
+	var root := _node(parent, pos, Vector3(0, yaw_deg, 0))
+	var wood := dark_wood()
+	var t := 0.045
+	Build.box(root, Vector3(t, h, d), Vector3(-w / 2.0 + t / 2.0, h / 2.0, 0.0), wood, false)
+	Build.box(root, Vector3(t, h, d), Vector3(w / 2.0 - t / 2.0, h / 2.0, 0.0), wood, false)
+	Build.box(root, Vector3(w, h, 0.02), Vector3(0, h / 2.0, -d / 2.0 + 0.01), back_wood(), false)
+	Build.box(root, Vector3(w, 0.12, d + 0.02), Vector3(0, 0.06, 0.01), wood, false)
+	Build.box(root, Vector3(w + 0.08, 0.07, d + 0.06), Vector3(0, h + 0.035, 0.02), wood, false)
+	Build.box(root, Vector3(w + 0.14, 0.03, d + 0.1), Vector3(0, h + 0.085, 0.03), wood, false)
+	var rows := 5
+	var step := (h - 0.12) / float(rows)
+	var ys: Array = []
+	var rw := w - 2.0 * t - 0.03
+	for i in rows:
+		var y := 0.12 + step * float(i)
+		ys.append(y)
+		Build.box(root, Vector3(w - 2.0 * t, 0.025, d - 0.02), Vector3(0, y - 0.0125, 0.0), wood, false)
+		var hmax := step - 0.07
+		if i == gap_row:
+			var left_w := (gap_x - gap_w / 2.0) + rw / 2.0
+			var right_w := rw / 2.0 - (gap_x + gap_w / 2.0)
+			if left_w > 0.1:
+				book_row(root, Vector3(-rw / 2.0 + left_w / 2.0, y, 0.0), left_w, d - 0.06, hmax, seed_v * 31 + i)
+			if right_w > 0.1:
+				book_row(root, Vector3(rw / 2.0 - right_w / 2.0, y, 0.0), right_w, d - 0.06, hmax, seed_v * 37 + i)
+		else:
+			book_row(root, Vector3(0, y, 0.0), rw, d - 0.06, hmax, seed_v * 29 + i)
+	Build.box(root, Vector3(w - 2.0 * t, 0.03, d - 0.02), Vector3(0, h - 0.015, 0.0), wood, false)
+	if solid_body:
+		solid(root, Vector3(w, h, d), Vector3(0, h / 2.0, 0))
+	return {"root": root, "ys": ys, "w": w, "h": h, "d": d}
+
+
+# ------------------------------------------------------------------ شبكة حديدية
+
+## قضبان رأسية متتابعة بين x0 و x1 عند z (MultiMesh: رسمة واحدة) مع رؤوس رمحية
+static func bar_set(parent: Node3D, x0: float, x1: float, z: float, h: float, spacing := 0.12) -> void:
+	var count := int(floor((x1 - x0) / spacing)) + 1
+	var mm := MultiMesh.new()
+	mm.transform_format = MultiMesh.TRANSFORM_3D
+	var cm := CylinderMesh.new()
+	cm.top_radius = 0.014
+	cm.bottom_radius = 0.014
+	cm.height = h
+	cm.radial_segments = 8
+	cm.rings = 1
+	mm.mesh = cm
+	mm.instance_count = count
+	for i in count:
+		mm.set_instance_transform(i, Transform3D(Basis.IDENTITY, Vector3(x0 + float(i) * spacing, h / 2.0, z)))
+	var mi := MultiMeshInstance3D.new()
+	mi.multimesh = mm
+	mi.material_override = iron()
+	parent.add_child(mi)
+	var mm2 := MultiMesh.new()
+	mm2.transform_format = MultiMesh.TRANSFORM_3D
+	var tip := CylinderMesh.new()
+	tip.top_radius = 0.0
+	tip.bottom_radius = 0.026
+	tip.height = 0.1
+	tip.radial_segments = 8
+	tip.rings = 1
+	mm2.mesh = tip
+	mm2.instance_count = count
+	for i in count:
+		mm2.set_instance_transform(i, Transform3D(Basis.IDENTITY, Vector3(x0 + float(i) * spacing, h + 0.05, z)))
+	var mi2 := MultiMeshInstance3D.new()
+	mi2.multimesh = mm2
+	mi2.material_override = iron()
+	parent.add_child(mi2)
+
+
+## إطار الشبكة: سكك أفقية
+static func grille_rails(parent: Node3D, x0: float, x1: float, z: float, h: float) -> void:
+	var m := iron()
+	var cx := (x0 + x1) / 2.0
+	var len := x1 - x0
+	for y in [0.12, 0.9, 1.8, h - 0.06]:
+		Build.box(parent, Vector3(len, 0.05, 0.05), Vector3(cx, y, z), m, false)
+
+
+## البوابة المنزلقة: أصل المحور عند مركز الأسفل. تُرفع للأعلى عند الفتح.
+static func iron_gate(parent: Node3D, pos: Vector3, width: float, h: float) -> Node3D:
+	var g := _node(parent, pos)
+	var m := iron()
+	var n := int(width / 0.12)
+	for i in n + 1:
+		var x := -width / 2.0 + float(i) * (width / float(n))
+		Build.cyl(g, 0.016, h, Vector3(x, h / 2.0, 0), m, Vector3.ZERO, false, 8)
+		var tip := Build.cyl(g, 0.001, 0.1, Vector3(x, h + 0.05, 0), m, Vector3.ZERO, false, 8)
+		(tip.mesh as CylinderMesh).bottom_radius = 0.026
+	for y in [0.12, 0.9, 1.8, h - 0.06]:
+		Build.box(g, Vector3(width, 0.06, 0.06), Vector3(0, y, 0), m, false)
+	# قفل نحاسي كبير في المنتصف
+	var br := brass()
+	Build.box(g, Vector3(0.3, 0.3, 0.05), Vector3(0, 0.9, 0.0), m, false)
+	Build.cyl(g, 0.1, 0.06, Vector3(0, 0.9, 0.03), br, Vector3(90, 0, 0), false, 20)
+	Build.cyl(g, 0.018, 0.07, Vector3(0, 0.9, 0.065), iron(), Vector3(90, 0, 0), false, 10)
+	solid(g, Vector3(width, h, 0.12), Vector3(0, h / 2.0, 0))
+	return g
+
+
+# ------------------------------------------------------------------ إضاءة بالشموع
+
+static func _flame(parent: Node3D, pos: Vector3) -> MeshInstance3D:
+	var f := Build.sphere(parent, 0.011, pos, flame_mat())
+	f.scale = Vector3(0.7, 1.7, 0.7)
+	f.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	Build.glow_sprite(parent, pos + Vector3(0, 0.004, 0), 0.13, Color(1.0, 0.65, 0.3, 0.5))
+	return f
+
+
+static func _candle_light(parent: Node3D, pos: Vector3, energy: float, rng_m: float) -> OmniLight3D:
+	var l := OmniLight3D.new()
+	l.position = pos
+	l.light_color = Color(1.0, 0.7, 0.4)
+	l.light_energy = energy
+	l.omni_range = rng_m
+	l.omni_attenuation = 1.3
+	l.light_specular = 0.5
+	parent.add_child(l)
+	return l
+
+
+## شمعدان بنحاسي بعدة شموع. يعيد {node, light, flames}
+static func candelabra(parent: Node3D, pos: Vector3, arms := 3) -> Dictionary:
+	var n := _node(parent, pos)
+	var br := brass()
+	var wax := _m(Color(0.9, 0.85, 0.7), 0.7)
+	Build.cyl(n, 0.09, 0.025, Vector3(0, 0.0125, 0), br, Vector3.ZERO, false, 16)
+	Build.cyl(n, 0.045, 0.03, Vector3(0, 0.04, 0), br, Vector3.ZERO, false, 12)
+	Build.cyl(n, 0.014, 0.34, Vector3(0, 0.2, 0), br, Vector3.ZERO, false, 10)
+	Build.sphere(n, 0.03, Vector3(0, 0.17, 0), br)
+	var span := float(arms - 1) * 0.11
+	Build.cyl(n, 0.007, span + 0.02, Vector3(0, 0.36, 0), br, Vector3(0, 0, 90), false, 8)
+	var flames: Array = []
+	for k in arms:
+		var x := (float(k) - float(arms - 1) / 2.0) * 0.11
+		Build.cyl(n, 0.018, 0.012, Vector3(x, 0.366, 0), br, Vector3.ZERO, false, 10)
+		var ch := 0.08 + 0.025 * float(k % 2)
+		Build.cyl(n, 0.011, ch, Vector3(x, 0.372 + ch / 2.0, 0), wax, Vector3.ZERO, false, 10)
+		flames.append(_flame(n, Vector3(x, 0.372 + ch + 0.016, 0)))
+	var light := _candle_light(n, Vector3(0, 0.55, 0), 0.9, 4.8)
+	return {"node": n, "light": light, "flames": flames}
+
+
+## ثريّا حديدية بحلقة وثماني شموع. pos = موضع الحلقة. تتدلّى بسلاسل نحو السقف عند y = ceil_y.
+static func chandelier(parent: Node3D, pos: Vector3, ceil_y: float) -> Dictionary:
+	var n := _node(parent, pos)
+	var m := iron()
+	var tm := TorusMesh.new()
+	tm.inner_radius = 0.5
+	tm.outer_radius = 0.57
+	tm.rings = 28
+	tm.ring_segments = 8
+	var ring := MeshInstance3D.new()
+	ring.mesh = tm
+	ring.material_override = m
+	n.add_child(ring)
+	var drop := ceil_y - pos.y
+	var apex := Vector3(0, drop * 0.75, 0)
+	Build.cyl(n, 0.012, drop - apex.y + 0.05, Vector3(0, (apex.y + drop) / 2.0, 0), m, Vector3.ZERO, false, 6)
+	for k in 4:
+		var a := TAU * float(k) / 4.0
+		var pp := Vector3(cos(a) * 0.53, 0.0, sin(a) * 0.53)
+		var dirv := apex - pp
+		var ch := Build.cyl(n, 0.006, dirv.length(), (pp + apex) / 2.0, m, Vector3.ZERO, false, 5)
+		ch.basis = Basis(Quaternion(Vector3.UP, dirv.normalized()))
+	var wax := _m(Color(0.9, 0.85, 0.7), 0.7)
+	var flames: Array = []
+	for k in 8:
+		var a2 := TAU * float(k) / 8.0
+		var cp := Vector3(cos(a2) * 0.535, 0.0, sin(a2) * 0.535)
+		Build.cyl(n, 0.017, 0.02, cp + Vector3(0, 0.02, 0), brass(), Vector3.ZERO, false, 8)
+		Build.cyl(n, 0.012, 0.1, cp + Vector3(0, 0.08, 0), wax, Vector3.ZERO, false, 8)
+		flames.append(_flame(n, cp + Vector3(0, 0.146, 0)))
+	var light := _candle_light(n, Vector3(0, 0.3, 0), 1.0, 8.5)
+	return {"node": n, "light": light, "flames": flames}
+
+
+# ------------------------------------------------------------------ مدفأة
+
+## مدفأة حجرية مطفأة بجمر متوهج، ملاصقة للجدار عند z=0 (+Z نحو الغرفة)
+static func fireplace(parent: Node3D, pos: Vector3, ceil_y: float) -> Dictionary:
+	var n := _node(parent, pos)
+	var st := stone()
+	var wood := dark_wood()
+	Build.box(n, Vector3(0.38, 1.55, 0.5), Vector3(-0.76, 0.775, 0.25), st, true)
+	Build.box(n, Vector3(0.38, 1.55, 0.5), Vector3(0.76, 0.775, 0.25), st, true)
+	Build.box(n, Vector3(1.9, 0.26, 0.5), Vector3(0, 1.68, 0.25), st, false)
+	Build.box(n, Vector3(2.2, 0.07, 0.62), Vector3(0, 1.845, 0.3), wood, false)
+	Build.box(n, Vector3(1.9, ceil_y - 1.88, 0.34), Vector3(0, 1.88 + (ceil_y - 1.88) / 2.0, 0.17), st, false)
+	Build.box(n, Vector3(1.14, 1.4, 0.03), Vector3(0, 0.72, 0.03), _m(Color(0.02, 0.018, 0.016), 1.0), false)
+	Build.box(n, Vector3(2.1, 0.04, 0.9), Vector3(0, 0.02, 0.62), st, false)
+	# حطب متفحم وجمر
+	var log_m := _m(Color(0.04, 0.03, 0.025), 0.95)
+	Build.cyl(n, 0.07, 0.8, Vector3(0, 0.1, 0.25), log_m, Vector3(0, 0, 90), false, 8)
+	Build.cyl(n, 0.06, 0.7, Vector3(0.05, 0.19, 0.2), log_m, Vector3(0, 25, 90), false, 8)
+	var ember := Build.emissive(Color(1.0, 0.32, 0.06), 1.6)
+	for k in 7:
+		var e := Build.sphere(n, 0.045, Vector3(-0.32 + float(k) * 0.11, 0.045, 0.22 + float(k % 3) * 0.05), ember)
+		e.scale = Vector3(1.0, 0.45, 0.8)
+		e.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	# فتحة الأسود على الأرضية أمام المدفأة
+	Build.stain(n, Vector3(0, 0.045, 0.7), Vector2(1.6, 0.9), Vector3(-90, 0, 0), Color(0.0, 0.0, 0.0, 0.5))
+	return {"node": n, "ember": ember}
+
+
+# ------------------------------------------------------------------ ساعة الجد
+
+## ساعة جد كاملة. يعيد {root, hand_h, hand_m, door, door_body, pendulum, wheel_h, wheel_m, bodies}
+static func grandfather_clock(parent: Node3D, pos: Vector3, yaw_deg := 0.0) -> Dictionary:
+	var root := _node(parent, pos, Vector3(0, yaw_deg, 0))
+	var wood := dark_wood()
+	var br := brass()
+	var dark := _m(Color(0.04, 0.03, 0.025), 0.9)
+	# قاعدة وجسم مجوّف
+	Build.box(root, Vector3(0.66, 0.24, 0.4), Vector3(0, 0.12, 0.2), wood, false)
+	Build.box(root, Vector3(0.72, 0.04, 0.44), Vector3(0, 0.26, 0.2), wood, false)
+	for sx in [-1.0, 1.0]:
+		Build.box(root, Vector3(0.035, 1.12, 0.3), Vector3(sx * 0.2375, 0.84, 0.17), wood, false)
+	Build.box(root, Vector3(0.5, 1.12, 0.02), Vector3(0, 0.84, 0.03), dark, false)
+	Build.box(root, Vector3(0.5, 0.03, 0.3), Vector3(0, 0.285, 0.17), wood, false)
+	Build.box(root, Vector3(0.5, 0.03, 0.3), Vector3(0, 1.385, 0.17), wood, false)
+	solid(root, Vector3(0.66, 2.2, 0.4), Vector3(0, 1.1, 0.2))
+	# باب زجاجي بمفصلة على الجانب الأيسر
+	var door := _node(root, Vector3(-0.22, 0.84, 0.325))
+	Build.box(door, Vector3(0.44, 0.03, 0.03), Vector3(0.22, 0.545, 0), wood, false)
+	Build.box(door, Vector3(0.44, 0.03, 0.03), Vector3(0.22, -0.545, 0), wood, false)
+	Build.box(door, Vector3(0.03, 1.12, 0.03), Vector3(0.015, 0, 0), wood, false)
+	Build.box(door, Vector3(0.03, 1.12, 0.03), Vector3(0.425, 0, 0), wood, false)
+	Build.box(door, Vector3(0.4, 1.06, 0.006), Vector3(0.22, 0, 0.002), glass(), false)
+	Build.cyl(door, 0.022, 0.01, Vector3(0.38, 0.0, 0.025), br, Vector3(90, 0, 0), false, 12)
+	Build.cyl(door, 0.006, 0.012, Vector3(0.38, 0.0, 0.03), dark, Vector3(90, 0, 0), false, 8)
+	var door_body := Build.interact_body(door, "clock_door", Vector3(0.44, 1.1, 0.08), Vector3(0.22, 0, 0))
+	# الداخل: بندول وثقلان
+	var pend := _node(root, Vector3(0, 1.34, 0.12))
+	Build.cyl(pend, 0.004, 0.6, Vector3(0, -0.3, 0), br, Vector3.ZERO, false, 6)
+	Build.cyl(pend, 0.085, 0.012, Vector3(0, -0.6, 0), br, Vector3(90, 0, 0), false, 24)
+	Build.cyl(pend, 0.05, 0.016, Vector3(0, -0.6, 0.004), brass(), Vector3(90, 0, 0), false, 16)
+	for sx in [-1.0, 1.0]:
+		Build.cyl(root, 0.034, 0.22, Vector3(sx * 0.14, 0.78, 0.07), br, Vector3.ZERO, false, 12)
+		Build.cyl(root, 0.003, 0.5, Vector3(sx * 0.14, 1.14, 0.07), br, Vector3.ZERO, false, 4)
+	# عجلتا الضبط (خلف الزجاج): الساعات يساراً والدقائق يميناً
+	var wheels: Array = []
+	for k in 2:
+		var sx := -1.0 if k == 0 else 1.0
+		var wn := _node(root, Vector3(sx * 0.11, 0.45, 0.16))
+		Build.cyl(wn, 0.065, 0.03, Vector3.ZERO, br, Vector3(90, 0, 0), false, 20)
+		Build.cyl(wn, 0.03, 0.04, Vector3(0, 0, 0.02), br, Vector3(90, 0, 0), false, 12)
+		Build.box(wn, Vector3(0.14, 0.014, 0.014), Vector3(0, 0, 0.04), br, false)
+		Build.box(wn, Vector3(0.014, 0.14, 0.014), Vector3(0, 0, 0.04), br, false)
+		wheels.append(wn)
+	var bodies: Array = []
+	bodies.append(Build.interact_body(root, "clock_h", Vector3(0.17, 0.17, 0.09), Vector3(-0.11, 0.45, 0.2)))
+	bodies.append(Build.interact_body(root, "clock_m", Vector3(0.17, 0.17, 0.09), Vector3(0.11, 0.45, 0.2)))
+	Build.label3d(root, "ساعات", Vector3(-0.11, 0.57, 0.2), 26, Color(0.95, 0.8, 0.45), Vector3.ZERO, false, 0.0013)
+	Build.label3d(root, "دقائق", Vector3(0.11, 0.57, 0.2), 26, Color(0.95, 0.8, 0.45), Vector3.ZERO, false, 0.0013)
+	# المقدمة العلوية (الغطاء) وقرص الساعة
+	Build.box(root, Vector3(0.62, 0.62, 0.38), Vector3(0, 1.7, 0.19), wood, false)
+	Build.box(root, Vector3(0.74, 0.07, 0.46), Vector3(0, 2.04, 0.2), wood, false)
+	Build.box(root, Vector3(0.52, 0.06, 0.4), Vector3(0, 2.1, 0.2), wood, false)
+	Build.sphere(root, 0.035, Vector3(0, 2.17, 0.2), br)
+	for sx in [-1.0, 1.0]:
+		Build.sphere(root, 0.025, Vector3(sx * 0.3, 2.1, 0.2), br)
+		Build.cyl(root, 0.03, 0.55, Vector3(sx * 0.33, 1.7, 0.4), wood, Vector3.ZERO, false, 10)
+	Build.cyl(root, 0.255, 0.03, Vector3(0, 1.72, 0.395), br, Vector3(90, 0, 0), false, 32)
+	Build.cyl(root, 0.225, 0.034, Vector3(0, 1.72, 0.396), _m(Color(0.86, 0.82, 0.68), 0.6), Vector3(90, 0, 0), false, 32)
+	var roman: Array = ["XII", "I", "II", "III", "IIII", "V", "VI", "VII", "VIII", "IX", "X", "XI"]
+	for k in 12:
+		var a := TAU * float(k) / 12.0
+		Build.label3d(root, str(roman[k]), Vector3(sin(a) * 0.178, 1.72 + cos(a) * 0.178, 0.4142), 20,
+			Color(0.1, 0.07, 0.05), Vector3.ZERO, false, 0.0011)
+	var hand_m := _node(root, Vector3(0, 1.72, 0.416))
+	Build.box(hand_m, Vector3(0.011, 0.17, 0.003), Vector3(0, 0.07, 0), dark, false)
+	var hand_h := _node(root, Vector3(0, 1.72, 0.4195))
+	Build.box(hand_h, Vector3(0.019, 0.11, 0.003), Vector3(0, 0.04, 0), dark, false)
+	Build.sphere(root, 0.014, Vector3(0, 1.72, 0.422), br)
+	return {"root": root, "hand_h": hand_h, "hand_m": hand_m, "door": door, "door_body": door_body,
+		"pendulum": pend, "wheel_h": wheels[0], "wheel_m": wheels[1], "bodies": bodies}
+
+
+# ------------------------------------------------------------------ ألغاز: لوح حجري، علبة عرض، مفتاح، مصباح فوق بنفسجي
+
+## لوح حجري على الأرض بحلقة متوهجة. يعيد {root, ring}
+static func stone_plate(parent: Node3D, pos: Vector3, glyph: int) -> Dictionary:
+	var n := _node(parent, pos)
+	var st := stone()
+	Build.box(n, Vector3(1.1, 0.02, 1.1), Vector3(0, 0.01, 0), st, false)
+	Build.box(n, Vector3(1.0, 0.032, 1.0), Vector3(0, 0.016, 0), st, false)
+	var ring_m := Build.emissive(Color(1.0, 0.55, 0.15), 0.0)
+	ring_m.cull_mode = BaseMaterial3D.CULL_DISABLED
+	var tm := TorusMesh.new()
+	tm.inner_radius = 0.3
+	tm.outer_radius = 0.35
+	tm.rings = 32
+	tm.ring_segments = 6
+	var ring := MeshInstance3D.new()
+	ring.mesh = tm
+	ring.material_override = ring_m
+	ring.position = Vector3(0, 0.034, 0)
+	ring.scale = Vector3(1.0, 0.2, 1.0)
+	ring.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	n.add_child(ring)
+	var gm := MeshInstance3D.new()
+	gm.mesh = Build.poly_mesh(Build.symbol_points(glyph), 0.17)
+	gm.material_override = ring_m
+	gm.position = Vector3(0, 0.0345, 0)
+	gm.rotation_degrees = Vector3(-90, 0, 0)
+	gm.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	n.add_child(gm)
+	for k in 4:
+		var a := TAU * float(k) / 4.0 + PI / 4.0
+		Build.box(n, Vector3(0.05, 0.004, 0.14), Vector3(cos(a) * 0.43, 0.034, sin(a) * 0.43), ring_m, false,
+			Vector3(0, -rad_to_deg(a), 0))
+	return {"root": n, "ring": ring_m}
+
+
+## علبة عرض زجاجية على قاعدة، يرتفع غطاؤها. يعيد {root, lid, lid_body, key_pos}
+static func display_case(parent: Node3D, pos: Vector3) -> Dictionary:
+	var n := _node(parent, pos)
+	var wood := dark_wood()
+	var br := brass()
+	Build.box(n, Vector3(0.74, 0.1, 0.74), Vector3(0, 0.05, 0), wood, false)
+	Build.box(n, Vector3(0.6, 0.78, 0.6), Vector3(0, 0.49, 0), wood, false)
+	Build.box(n, Vector3(0.74, 0.06, 0.74), Vector3(0, 0.91, 0), wood, false)
+	solid(n, Vector3(0.74, 0.94, 0.74), Vector3(0, 0.47, 0))
+	Build.box(n, Vector3(0.34, 0.04, 0.24), Vector3(0, 0.96, 0), velvet(Color(0.45, 0.05, 0.08)), false)
+	var lid := _node(n, Vector3(0, 0.94, 0))
+	Build.box(lid, Vector3(0.6, 0.4, 0.6), Vector3(0, 0.2, 0), glass(), false)
+	for sx in [-1.0, 1.0]:
+		for sz in [-1.0, 1.0]:
+			Build.box(lid, Vector3(0.025, 0.4, 0.025), Vector3(sx * 0.3, 0.2, sz * 0.3), br, false)
+	for sx in [-1.0, 1.0]:
+		Build.box(lid, Vector3(0.025, 0.025, 0.63), Vector3(sx * 0.3, 0.4, 0), br, false)
+	for sz in [-1.0, 1.0]:
+		Build.box(lid, Vector3(0.63, 0.025, 0.025), Vector3(0, 0.4, sz * 0.3), br, false)
+	var lid_body := solid(lid, Vector3(0.62, 0.42, 0.62), Vector3(0, 0.21, 0))
+	lid_body.collision_layer = 1
+	Build.box(n, Vector3(0.12, 0.05, 0.004), Vector3(0, 0.12, 0.372), br, false)
+	return {"root": n, "lid": lid, "lid_body": lid_body, "key_pos": pos + Vector3(0, 0.99, 0)}
+
+
+## مفتاح نحاسي قديم (الأصل عند منتصفه، رأسه نحو -X)
+static func brass_key() -> Node3D:
+	var k := Node3D.new()
+	var br := brass()
+	var bow := TorusMesh.new()
+	bow.inner_radius = 0.02
+	bow.outer_radius = 0.036
+	bow.rings = 16
+	bow.ring_segments = 6
+	var bm := MeshInstance3D.new()
+	bm.mesh = bow
+	bm.material_override = br
+	bm.position = Vector3(-0.075, 0, 0)
+	bm.rotation_degrees = Vector3(90, 0, 0)
+	k.add_child(bm)
+	Build.cyl(k, 0.007, 0.13, Vector3(0.0, 0, 0), br, Vector3(0, 0, 90), false, 8)
+	Build.box(k, Vector3(0.018, 0.03, 0.006), Vector3(0.055, -0.015, 0), br, false)
+	Build.box(k, Vector3(0.014, 0.022, 0.006), Vector3(0.036, -0.011, 0), br, false)
+	return k
+
+
+## مصباح فوق بنفسجي يدوي: الأمام هو -Z. يعيد {node, light, lens}
+static func uv_lamp() -> Dictionary:
+	var n := Node3D.new()
+	var body := _m(Color(0.05, 0.05, 0.06), 0.4, 0.4)
+	Build.cyl(n, 0.022, 0.16, Vector3(0, 0, -0.07), body, Vector3(90, 0, 0), false, 14)
+	Build.cyl(n, 0.034, 0.06, Vector3(0, 0, -0.18), body, Vector3(90, 0, 0), false, 16)
+	Build.cyl(n, 0.026, 0.05, Vector3(0, -0.04, 0.0), _m(Color(0.02, 0.02, 0.02), 0.9), Vector3(0, 0, 0), false, 10)
+	var lens := Build.emissive(Color(0.62, 0.3, 1.0), 4.0)
+	lens.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	Build.cyl(n, 0.03, 0.006, Vector3(0, 0, -0.212), lens, Vector3(90, 0, 0), false, 16)
+	Build.box(n, Vector3(0.012, 0.01, 0.02), Vector3(0, 0.026, -0.03), _m(Color(0.7, 0.1, 0.1), 0.4), false)
+	var light := SpotLight3D.new()
+	light.position = Vector3(0, 0, -0.22)
+	light.light_color = Color(0.55, 0.22, 1.0)
+	light.light_energy = 4.5
+	light.spot_range = 8.0
+	light.spot_angle = 30.0
+	light.spot_angle_attenuation = 1.2
+	light.light_specular = 0.2
+	light.visible = false
+	n.add_child(light)
+	return {"node": n, "light": light, "lens": lens}
+
+
+# ------------------------------------------------------------------ لوحات
+
+static func portrait_texture() -> ImageTexture:
+	if _c.has("portrait_tex"):
+		return _c["portrait_tex"]
+	var w := 160
+	var h := 208
+	var img := Image.create(w, h, false, Image.FORMAT_RGB8)
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 77
+	for y in h:
+		for x in w:
+			var fx := float(x) / float(w)
+			var fy := float(y) / float(h)
+			var c := Color(0.15, 0.115, 0.07).lerp(Color(0.04, 0.04, 0.035), fy)
+			if fy > 0.62 and absf(fx - 0.5) < 0.12 + (fy - 0.62) * 0.9:
+				c = Color(0.03, 0.03, 0.035)
+			if fy > 0.6 and fy < 0.69 and absf(fx - 0.5) < 0.085:
+				c = Color(0.7, 0.68, 0.6)
+			var hx := (fx - 0.5) / 0.17
+			var hy := (fy - 0.37) / 0.23
+			var hd := hx * hx + hy * hy
+			if hd < 1.0:
+				var shade := clampf(1.0 - hd, 0.0, 1.0)
+				c = Color(0.46, 0.38, 0.3).lerp(Color(0.74, 0.64, 0.52), shade * 0.8 + (0.5 - fx) * 0.35)
+				if fy < 0.25:
+					c = Color(0.06, 0.05, 0.04)
+			for ex: float in [0.435, 0.565]:
+				var dx := (fx - ex) / 0.036
+				var dy := (fy - 0.345) / 0.021
+				if dx * dx + dy * dy < 1.0:
+					c = Color(0.84, 0.82, 0.72)
+				var sx := (fx - ex) / 0.045
+				var sy := (fy - 0.325) / 0.014
+				if sx * sx + sy * sy < 1.0:
+					c = Color(0.12, 0.09, 0.06)
+			if absf(fy - 0.46) < 0.006 and absf(fx - 0.5) < 0.05:
+				c = Color(0.18, 0.08, 0.06)
+			if absf(fx - 0.5) < 0.008 and fy > 0.35 and fy < 0.43:
+				c = c.darkened(0.25)
+			var n := rng.randf_range(-0.03, 0.03)
+			img.set_pixel(x, y, Color(c.r + n, c.g + n, c.b + n))
+	img.generate_mipmaps()
+	var tex := ImageTexture.create_from_image(img)
+	_c["portrait_tex"] = tex
+	return tex
+
+
+## لوحة شخصية بإطار مذهّب؛ بؤبؤا العينين يتحرّكان لتتبّع اللاعب. يعيد {root, pupils}
+static func portrait(parent: Node3D, pos: Vector3, yaw_deg: float, w := 0.9) -> Dictionary:
+	var n := _node(parent, pos, Vector3(0, yaw_deg, 0))
+	var h := w * 1.3
+	var gold := _m(Color(0.62, 0.46, 0.18), 0.4, 0.6)
+	var canvas := _m(Color(1, 1, 1), 0.45)
+	canvas.albedo_texture = portrait_texture()
+	Build.box(n, Vector3(w, h, 0.02), Vector3(0, 0, 0.01), canvas, false)
+	var fw := 0.07
+	Build.box(n, Vector3(w + fw * 2.0, fw, 0.06), Vector3(0, h / 2.0 + fw / 2.0, 0.03), gold, false)
+	Build.box(n, Vector3(w + fw * 2.0, fw, 0.06), Vector3(0, -h / 2.0 - fw / 2.0, 0.03), gold, false)
+	Build.box(n, Vector3(fw, h, 0.06), Vector3(w / 2.0 + fw / 2.0, 0, 0.03), gold, false)
+	Build.box(n, Vector3(fw, h, 0.06), Vector3(-w / 2.0 - fw / 2.0, 0, 0.03), gold, false)
+	var pupils: Array = []
+	var pm := _m(Color(0.01, 0.01, 0.01), 0.3)
+	for ex in [0.435, 0.565]:
+		var q := QuadMesh.new()
+		q.size = Vector2(0.022, 0.022)
+		var mi := MeshInstance3D.new()
+		mi.mesh = q
+		mi.material_override = pm
+		mi.position = Vector3((float(ex) - 0.5) * w, (0.5 - 0.345) * h, 0.0215)
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		n.add_child(mi)
+		pupils.append(mi)
+	return {"root": n, "pupils": pupils}
+
+
+## سجّادة جدارية داكنة بخمس ميداليات ذهبية فارغة (تظهر عليها رموز الأشعة). يعيد {root, slots}
+static func tapestry(parent: Node3D, pos: Vector3, yaw_deg: float) -> Dictionary:
+	var n := _node(parent, pos, Vector3(0, yaw_deg, 0))
+	var gold := _m(Color(0.7, 0.52, 0.2), 0.45, 0.5)
+	Build.box(n, Vector3(2.6, 1.3, 0.03), Vector3(0, 0, 0.015), velvet(Color(0.28, 0.04, 0.06)), false)
+	Build.box(n, Vector3(2.6, 0.05, 0.04), Vector3(0, 0.625, 0.02), gold, false)
+	Build.box(n, Vector3(2.6, 0.05, 0.04), Vector3(0, -0.625, 0.02), gold, false)
+	Build.box(n, Vector3(0.05, 1.3, 0.04), Vector3(1.275, 0, 0.02), gold, false)
+	Build.box(n, Vector3(0.05, 1.3, 0.04), Vector3(-1.275, 0, 0.02), gold, false)
+	Build.cyl(n, 0.025, 2.8, Vector3(0, 0.72, 0.04), dark_wood(), Vector3(0, 0, 90), false, 8)
+	for sx in [-1.0, 1.0]:
+		Build.sphere(n, 0.04, Vector3(sx * 1.42, 0.72, 0.04), gold)
+	var slots: Array = []
+	var dark := _m(Color(0.05, 0.02, 0.03), 0.9)
+	for i in 5:
+		var x := -0.96 + float(i) * 0.48
+		Build.cyl(n, 0.2, 0.012, Vector3(x, 0.0, 0.036), gold, Vector3(90, 0, 0), false, 28)
+		Build.cyl(n, 0.17, 0.014, Vector3(x, 0.0, 0.038), dark, Vector3(90, 0, 0), false, 28)
+		slots.append(Vector3(x, 0.0, 0.048))
+	for i in 18:
+		Build.box(n, Vector3(0.012, 0.09, 0.004), Vector3(-1.2 + float(i) * 0.141, -0.7, 0.02), gold, false)
+	return {"root": n, "slots": slots}
+
+
+# ------------------------------------------------------------------ أثاث وأبواب
+
+static func curtain(parent: Node3D, pos: Vector3, h: float, yaw_deg: float) -> void:
+	var n := _node(parent, pos, Vector3(0, yaw_deg, 0))
+	var v := velvet(Color(0.32, 0.04, 0.06))
+	for k in 4:
+		Build.box(n, Vector3(0.09, h - float(k) * 0.03, 0.06 + float(k % 2) * 0.05), Vector3(-0.15 + float(k) * 0.1, (h - float(k) * 0.03) / 2.0 + 0.02, 0.04), v, false)
+	Build.cyl(n, 0.018, 0.7, Vector3(0.0, h + 0.05, 0.05), brass(), Vector3(0, 0, 90), false, 8)
+
+
+static func armchair(parent: Node3D, pos: Vector3, yaw_deg: float) -> Node3D:
+	var n := _node(parent, pos, Vector3(0, yaw_deg, 0))
+	var v := velvet(Color(0.3, 0.07, 0.08))
+	var w := dark_wood()
+	for sx in [-1.0, 1.0]:
+		for sz in [-1.0, 1.0]:
+			Build.cyl(n, 0.025, 0.2, Vector3(sx * 0.3, 0.1, sz * 0.3), w, Vector3.ZERO, false, 8)
+	Build.box(n, Vector3(0.7, 0.22, 0.7), Vector3(0, 0.31, 0), v, false)
+	Build.box(n, Vector3(0.7, 0.62, 0.14), Vector3(0, 0.72, -0.3), v, false, Vector3(-8, 0, 0))
+	for sx in [-1.0, 1.0]:
+		Build.box(n, Vector3(0.12, 0.28, 0.66), Vector3(sx * 0.4, 0.5, 0.0), v, false)
+	solid(n, Vector3(0.9, 0.9, 0.72), Vector3(0, 0.45, 0))
+	return n
+
+
+## طاولة قراءة كبيرة. يعيد {root, top}
+static func reading_table(parent: Node3D, pos: Vector3, w: float, d: float) -> Dictionary:
+	var n := _node(parent, pos)
+	var wood := dark_wood()
+	var top := 0.78
+	Build.box(n, Vector3(w, 0.06, d), Vector3(0, top - 0.03, 0), wood, false)
+	Build.box(n, Vector3(w - 0.1, 0.12, d - 0.1), Vector3(0, top - 0.12, 0), wood, false)
+	for sx in [-1.0, 1.0]:
+		for sz in [-1.0, 1.0]:
+			Build.box(n, Vector3(0.1, top - 0.06, 0.1), Vector3(sx * (w / 2.0 - 0.1), (top - 0.06) / 2.0, sz * (d / 2.0 - 0.1)), wood, false)
+			Build.sphere(n, 0.05, Vector3(sx * (w / 2.0 - 0.1), 0.22, sz * (d / 2.0 - 0.1)), wood)
+	# سطح جلدي أخضر
+	Build.box(n, Vector3(w - 0.3, 0.004, d - 0.3), Vector3(0, top + 0.002, 0), _m(Color(0.07, 0.2, 0.12), 0.7), false)
+	solid(n, Vector3(w, top, d), Vector3(0, top / 2.0, 0))
+	return {"root": n, "top": top}
+
+
+## كرسي خشبي بسيط
+static func wood_chair(parent: Node3D, pos: Vector3, yaw_deg: float) -> void:
+	var n := _node(parent, pos, Vector3(0, yaw_deg, 0))
+	var w := dark_wood()
+	for sx in [-1.0, 1.0]:
+		for sz in [-1.0, 1.0]:
+			Build.box(n, Vector3(0.04, 0.45, 0.04), Vector3(sx * 0.2, 0.225, sz * 0.2), w, false)
+	Build.box(n, Vector3(0.46, 0.04, 0.46), Vector3(0, 0.46, 0), w, false)
+	Build.box(n, Vector3(0.44, 0.46, 0.035), Vector3(0, 0.72, -0.21), w, false, Vector3(-6, 0, 0))
+	solid(n, Vector3(0.5, 0.95, 0.5), Vector3(0, 0.47, 0))
+
+
+## مصباح مكتب أخضر قديم (ظل زجاجي أخضر). يعيد موضع الرأس (بفضاء الأب)
+static func banker_lamp(parent: Node3D, pos: Vector3) -> Vector3:
+	var n := _node(parent, pos)
+	var br := brass()
+	Build.cyl(n, 0.09, 0.02, Vector3(0, 0.01, 0), br, Vector3.ZERO, false, 16)
+	Build.cyl(n, 0.012, 0.3, Vector3(0, 0.17, 0), br, Vector3.ZERO, false, 8)
+	var shade := _m(Color(0.1, 0.45, 0.25, 0.85), 0.2)
+	shade.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	shade.emission_enabled = true
+	shade.emission = Color(0.2, 0.9, 0.45)
+	shade.emission_energy_multiplier = 0.35
+	var sh := Build.box(n, Vector3(0.34, 0.07, 0.16), Vector3(0, 0.33, 0), shade, false)
+	sh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	Build.box(n, Vector3(0.34, 0.012, 0.16), Vector3(0, 0.3, 0), br, false)
+	Build.glow_sprite(n, Vector3(0, 0.29, 0), 0.3, Color(1.0, 0.8, 0.45, 0.35))
+	return pos + Vector3(0, 0.29, 0)
+
+
+## بابان ثقيلان من الخشب والحديد (مغلقان). الأصل عند منتصف عتبة الأرض، +Z نحو الغرفة.
+static func big_door(parent: Node3D, pos: Vector3, yaw_deg: float, w := 1.7, h := 2.7) -> Node3D:
+	var n := _node(parent, pos, Vector3(0, yaw_deg, 0))
+	var wood := dark_wood()
+	var ir := iron()
+	var fr := stone()
+	Build.box(n, Vector3(0.22, h + 0.2, 0.3), Vector3(-w / 2.0 - 0.11, (h + 0.2) / 2.0, 0.0), fr, false)
+	Build.box(n, Vector3(0.22, h + 0.2, 0.3), Vector3(w / 2.0 + 0.11, (h + 0.2) / 2.0, 0.0), fr, false)
+	Build.box(n, Vector3(w + 0.66, 0.24, 0.32), Vector3(0, h + 0.1, 0.0), fr, false)
+	for sx in [-1.0, 1.0]:
+		Build.box(n, Vector3(w / 2.0 - 0.02, h, 0.12), Vector3(sx * (w / 4.0), h / 2.0, 0.0), wood, true)
+		for py in [0.7, 1.9]:
+			Build.box(n, Vector3(w / 2.0 - 0.34, 0.8 if py < 1.0 else 0.62, 0.02),
+				Vector3(sx * (w / 4.0), py, 0.068), wood, false)
+		for sy in [0.3, 1.35, 2.4]:
+			Build.box(n, Vector3(w / 2.0 - 0.02, 0.1, 0.03), Vector3(sx * (w / 4.0), sy, 0.08), ir, false)
+			for r in 4:
+				Build.cyl(n, 0.014, 0.02, Vector3(sx * (w / 4.0) + (float(r) - 1.5) * 0.18, sy, 0.1), ir, Vector3(90, 0, 0), false, 8)
+		var ringm := TorusMesh.new()
+		ringm.inner_radius = 0.07
+		ringm.outer_radius = 0.09
+		ringm.rings = 20
+		ringm.ring_segments = 6
+		var rmi := MeshInstance3D.new()
+		rmi.mesh = ringm
+		rmi.material_override = ir
+		rmi.position = Vector3(sx * 0.14, 1.25, 0.11)
+		rmi.rotation_degrees = Vector3(90, 0, 0)
+		n.add_child(rmi)
+	# سلسلة وقفل تمر بين المقبضين
+	Build.cyl(n, 0.012, 0.34, Vector3(0, 1.2, 0.13), ir, Vector3(0, 0, 90), false, 6)
+	Build.box(n, Vector3(0.12, 0.14, 0.05), Vector3(0, 1.1, 0.14), brass(), false)
+	return n

@@ -8,7 +8,7 @@ const CHARACTERS := [
 	{"name": "مريم", "desc": "مصممة، ذاكرتها بصرية قوية"},
 ]
 
-const VERSION := "0.5.0"
+const VERSION := "0.6.0"
 const BuildInfo := preload("res://scripts/build_info.gd")
 const REPO := "20091211mn/stdy"
 const APK_URL := "https://github.com/20091211mn/stdy/releases/latest/download/SharedMind.apk"
@@ -25,6 +25,10 @@ const HEAVY := ["start", "heart", "whisper", "door", "power", "creak", "far_thum
 
 var font: Font
 var font_bold: Font
+## خطوط الديكور: لافتات معدنية بحبر خشن، وخط يد (رقعة) للسبورة والأوراق
+var font_sign: Font
+var font_hand: Font
+var font_hand_ink: Font
 var theme: Theme
 signal update_checked
 var _sfx := {}
@@ -34,7 +38,7 @@ var _players: Array[AudioStreamPlayer] = []
 var sens := 1.0      # حساسية النظر 0.4 – 2.0
 var volume := 1.0    # الصوت العام 0 – 1
 var quality := 1     # 0 = منخفضة، 1 = متوسطة، 2 = عالية
-var best_time := 0.0 # أفضل وقت لإنهاء الغرفة الأولى (ثوانٍ)
+var best_time := 0.0 # أفضل وقت لإنهاء المراحل (ثوانٍ)
 var stats := {"games": 0.0, "wins": 0.0, "play_time": 0.0, "hosted": 0.0, "joined": 0.0}
 var recent_hosts: Array = [] # آخر المضيفين الذين انضممت إليهم: [{ip, name, ts}]
 var update := {"state": "idle", "tag": "", "number": 0, "notes": "", "msg": ""}
@@ -277,6 +281,15 @@ func _load_font(file: String) -> Font:
 	return null
 
 
+## خط زخرفي مع رجوع إلى الخط العادي لأي حرف ناقص
+func _decor_font(file: String, fallback: Font) -> Font:
+	var f := _load_font(file)
+	if f == null:
+		return fallback
+	f.fallbacks = [fallback]
+	return f
+
+
 ## خط عربي حقيقي مرفق باللعبة (Tajawal + Reem Kufi، ترخيص OFL) بدل خط الهاتف الافتراضي
 func _setup_font() -> void:
 	var sysf := SystemFont.new()
@@ -297,6 +310,9 @@ func _setup_font() -> void:
 			font_bold = bold
 		else:
 			font_bold = reg
+	font_sign = _decor_font("BlakaInk.ttf", font_bold)
+	font_hand = _decor_font("ArefRuqaa.ttf", font)
+	font_hand_ink = _decor_font("ArefRuqaaInk-Bold.ttf", font_bold)
 	theme = Theme.new()
 	theme.default_font = font
 	theme.default_font_size = 24
@@ -450,6 +466,19 @@ func _build_sounds() -> void:
 	_sfx["wrong"] = _tone([110.0, 117.0, 220.0], 0.5, 0.45, 0.25, 3.0)
 	_sfx["alarm"] = _seq([[660.0, 0.18], [440.0, 0.18], [660.0, 0.18], [440.0, 0.25]], 0.35)
 	_sfx["lever"] = _gen_lever()
+	# أزرار اللوحات: نقرة ميكانيكية حقيقية + نغمة قصيرة مختلفة لكل زر، وصوت رفض عند التعطّل
+	var key_notes := [523.0, 587.0, 659.0, 784.0, 880.0, 988.0]
+	for i in 6:
+		_sfx["key%d" % i] = _gen_key(float(key_notes[i]))
+	_sfx["denied"] = _gen_denied()
+	_sfx["wheel"] = _gen_wheel()
+	_sfx["slam"] = _gen_slam()
+	_sfx["book"] = _gen_book()
+	_sfx["stone"] = _gen_stone(0.9, 61)
+	_sfx["grind"] = _gen_stone(3.2, 62)
+	_sfx["keyturn"] = _gen_keyturn()
+	_sfx["match"] = _gen_match()
+	_sfx["chime"] = _smp_stream("bong", 1.0) if _has("bong") else _ring_stream()
 	if _has("step_a"):
 		_sfx["step"] = _smp_stream("step_a")
 		_sfx["step2"] = _smp_stream("step_b")
@@ -665,6 +694,150 @@ func _gen_step(variant: int) -> AudioStreamWAV:
 		v += (rng.randf() * 2.0 - 1.0) * exp(-260.0 * t) * 0.3
 		out[i] = v
 	return _finish(out, 0.5, 0.02)
+
+
+## ضغطة زر: نقرة معدنية حقيقية + ضربة جسم قصيرة + نغمة بتردد الزر
+func _gen_key(freq: float) -> AudioStreamWAV:
+	var n := int(RATE * 0.34)
+	var out := PackedFloat32Array()
+	out.resize(n)
+	var rng := _rng(int(freq))
+	for k in n:
+		var t := float(k) / RATE
+		var v := sin(TAU * 150.0 * t) * exp(-t * 60.0) * 0.5
+		v += (rng.randf() * 2.0 - 1.0) * exp(-t * 200.0) * 0.28
+		if t > 0.02:
+			var tt := t - 0.02
+			v += (sin(TAU * freq * tt) + 0.3 * sin(TAU * freq * 2.0 * tt)) * exp(-tt * 13.0) * 0.17
+		out[k] = v
+	_mix(out, "metal_click", 0.0, 0.8)
+	_mix(out, "latch", 0.0, 0.5)
+	return _finish(out, 0.85, 0.03)
+
+
+## رفض: نبضتان منخفضتان متقطعتان
+func _gen_denied() -> AudioStreamWAV:
+	var n := int(RATE * 0.36)
+	var out := PackedFloat32Array()
+	out.resize(n)
+	for k in n:
+		var t := float(k) / RATE
+		var tb := fmod(t, 0.17)
+		if t < 0.34 and tb < 0.12:
+			var sq := 1.0 if fmod(tb * 105.0, 1.0) < 0.5 else -1.0
+			out[k] = (sq * 0.28 + sin(TAU * 78.0 * tb) * 0.5) * exp(-tb * 9.0)
+	_mix(out, "thud_a", 0.0, 0.45)
+	return _finish(out, 0.8, 0.02)
+
+
+## عجلة باب ثقيل: نقرات سقاطة متتابعة مع صرير معدني
+func _gen_wheel() -> AudioStreamWAV:
+	var n := int(RATE * 1.5)
+	var out := PackedFloat32Array()
+	out.resize(n)
+	var rng := _rng(21)
+	for k in n:
+		var t := float(k) / RATE
+		var env := minf(1.0, t * 6.0) * minf(1.0, (1.5 - t) * 5.0)
+		out[k] = (rng.randf() * 2.0 - 1.0) * 0.05 * env * (0.6 + 0.4 * sin(TAU * 7.0 * t))
+	for i in 9:
+		_mix(out, "latch", 0.05 + i * 0.15, 0.55)
+		_mix(out, "metal_click", 0.1 + i * 0.15, 0.3)
+	_mix(out, "creak_2", 0.0, 0.5)
+	_mix(out, "thud_b", 1.25, 0.7)
+	return _finish(out, 0.8, 0.05)
+
+
+## صفق باب حديدي ثقيل
+func _gen_slam() -> AudioStreamWAV:
+	var n := int(RATE * 2.2)
+	var out := PackedFloat32Array()
+	out.resize(n)
+	for k in n:
+		var t := float(k) / RATE
+		out[k] = _boom(t, 120.0, 38.0, 22.0, 6.0) * 0.9 + _ring(t, [310.0, 640.0, 1210.0, 2300.0], 5.5) * 0.4
+	_mix(out, "thud_b", 0.0, 0.9)
+	_mix(out, "clang_c", 0.02, 0.8)
+	_mix(out, "iron", 0.05, 0.7)
+	_mix(out, "clang_a", 0.35, 0.25)
+	return _finish(out, 0.95, 0.1)
+
+
+## حجر ثقيل ينزلق: احتكاك منخفض مع ضربة عميقة في البداية والنهاية
+func _gen_stone(dur: float, seed_v: int) -> AudioStreamWAV:
+	var n := int(RATE * dur)
+	var out := PackedFloat32Array()
+	out.resize(n)
+	var rng := _rng(seed_v)
+	var lp := 0.0
+	var lp2 := 0.0
+	for k in n:
+		var t := float(k) / RATE
+		lp = lerpf(lp, rng.randf() * 2.0 - 1.0, 0.06)
+		lp2 = lerpf(lp2, lp, 0.3)
+		var env := minf(1.0, t * 6.0) * minf(1.0, (dur - t) * 4.0)
+		var wob := 0.65 + 0.35 * sin(TAU * 5.5 * t)
+		out[k] = lp2 * 0.9 * env * wob + _boom(t, 70.0, 34.0, 18.0, 5.0) * 0.8
+	_mix(out, "thud_b", 0.0, 0.7)
+	_mix(out, "thud_b", maxf(0.0, dur - 0.25), 0.8)
+	return _finish(out, 0.8, 0.06)
+
+
+## سحب كتاب من الرف: قماش وخدش خشب ثم ضربة خفيفة
+func _gen_book() -> AudioStreamWAV:
+	var n := int(RATE * 0.7)
+	var out := PackedFloat32Array()
+	out.resize(n)
+	var rng := _rng(33)
+	var lp := 0.0
+	for k in n:
+		var t := float(k) / RATE
+		lp = lerpf(lp, rng.randf() * 2.0 - 1.0, 0.12)
+		out[k] = lp * 0.5 * exp(-pow((t - 0.12) * 7.0, 2.0)) + _boom(t - 0.3, 130.0, 60.0, 30.0, 22.0) * 0.5
+	_mix(out, "cloth", 0.0, 0.5)
+	_mix(out, "paper_b", 0.05, 0.45)
+	_mix(out, "thud_a", 0.3, 0.45)
+	return _finish(out, 0.7, 0.05)
+
+
+## مفتاح يدور في قفل قديم
+func _gen_keyturn() -> AudioStreamWAV:
+	var n := int(RATE * 1.0)
+	var out := PackedFloat32Array()
+	out.resize(n)
+	_mix(out, "latch", 0.0, 0.8)
+	_mix(out, "metal_click", 0.18, 0.7)
+	_mix(out, "latch", 0.42, 0.9)
+	_mix(out, "thud_a", 0.5, 0.5)
+	_mix(out, "clang_b", 0.5, 0.25)
+	return _finish(out, 0.8, 0.05)
+
+
+## عود ثقاب: خشخشة ثم اشتعال
+func _gen_match() -> AudioStreamWAV:
+	var n := int(RATE * 0.9)
+	var out := PackedFloat32Array()
+	out.resize(n)
+	var rng := _rng(55)
+	var lp := 0.0
+	for k in n:
+		var t := float(k) / RATE
+		lp = lerpf(lp, rng.randf() * 2.0 - 1.0, 0.5)
+		var scratch := (rng.randf() * 2.0 - 1.0) * exp(-pow((t - 0.12) * 14.0, 2.0)) * 0.6
+		var flare := lp * exp(-pow((t - 0.2) * 6.0, 2.0)) * 0.7
+		var crackle := (1.0 if rng.randf() < 0.002 else 0.0) * (rng.randf() * 2.0 - 1.0) * 0.4 * exp(-t * 1.5)
+		out[k] = scratch + flare + crackle
+	return _finish(out, 0.6, 0.15)
+
+
+func _ring_stream() -> AudioStreamWAV:
+	var n := int(RATE * 2.5)
+	var out := PackedFloat32Array()
+	out.resize(n)
+	for k in n:
+		var t := float(k) / RATE
+		out[k] = _ring(t, [196.0, 392.0, 590.0, 801.0], 1.2)
+	return _finish(out, 0.7, 0.2)
 
 
 func _gen_lever() -> AudioStreamWAV:

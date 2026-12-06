@@ -18,6 +18,8 @@ var solo := false
 var last_error := ""
 ## ip -> {"name": String, "count": int, "time": float}
 var found_hosts := {}
+## الوقت المنقضي في المراحل السابقة (يُحمل من غرفة إلى التي بعدها)
+var carried_time := 0.0
 
 var _broadcast: PacketPeerUDP
 var _listen: PacketPeerUDP
@@ -161,7 +163,7 @@ func _register(pname: String, pchar: int) -> void:
 	if not multiplayer.is_server():
 		return
 	var id := multiplayer.get_remote_sender_id()
-	if get_tree().current_scene and get_tree().current_scene.name == "Game":
+	if get_tree().current_scene and get_tree().current_scene.name in ["Game", "Room2"]:
 		_kick.rpc_id(id, "اللعبة بدأت بالفعل.")
 		return
 	# اختيار شخصية غير مستخدمة إن كانت مكررة
@@ -203,3 +205,16 @@ func start_game() -> void:
 func _load_game() -> void:
 	App.sfx("start", -1.0)
 	get_tree().change_scene_to_file("res://scenes/game.tscn")
+
+
+## المضيف: ينقل الجميع إلى المرحلة الثانية (المكتبة)
+func goto_room2(elapsed: float) -> void:
+	if not multiplayer.is_server():
+		return
+	_load_room2.rpc(elapsed)
+
+
+@rpc("authority", "reliable", "call_local")
+func _load_room2(elapsed: float) -> void:
+	carried_time = elapsed
+	get_tree().change_scene_to_file("res://scenes/room2.tscn")

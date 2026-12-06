@@ -42,18 +42,24 @@ static func _screws(parent: Node3D, w: float, h: float, inset: float, z: float) 
 
 # ------------------------------------------------------------------ لافتات
 
-## لافتة معدنية مطلية بنص مطبوع (بدل نص عائم على الجدار)
+## لافتة معدنية مطلية بنص مطبوع (بدل نص عائم على الجدار): خط حبر خشن، اتساخ وصدأ خفيف
 static func sign_plate(parent: Node3D, text: String, pos: Vector3, size: Vector2, bg: Color, fg: Color,
 		font_px := 80, sub := "", rot_deg := Vector3.ZERO) -> Node3D:
 	var root := _node(parent, pos, rot_deg)
 	Build.box(root, Vector3(size.x, size.y, 0.014), Vector3(0, 0, 0.007), _mat(bg, 0.55, 0.15), false)
 	_frame(root, size.x, size.y, 0.014, 0.022, 0.011, _mat(bg.darkened(0.45), 0.5, 0.25))
 	_screws(root, size.x, size.y, 0.032, 0.016)
+	# تسرّب داكن أسفل اللافتة وبقعة صدأ في الزاوية
+	Build.stain(root, Vector3(0, -size.y * 0.34, 0.0152), Vector2(size.x * 0.96, size.y * 0.55), Vector3.ZERO,
+		Color(0.02, 0.015, 0.01, 0.4))
+	Build.stain(root, Vector3(size.x * 0.34, size.y * 0.12, 0.0153), Vector2(size.x * 0.3, size.y * 0.6), Vector3.ZERO,
+		Color(0.3, 0.12, 0.03, 0.2))
 	var ty := 0.0 if sub == "" else size.y * 0.1
-	Build.label3d(root, text, Vector3(0, ty, 0.0155), font_px, fg, Vector3.ZERO, true, 0.0016)
+	var fs := Build.fit_size(text, App.font_sign, font_px, 0.0016, size.x * 0.86)
+	Build.label3d(root, text, Vector3(0, ty, 0.0158), fs, fg, Vector3.ZERO, true, 0.0016, App.font_sign)
 	if sub != "":
-		Build.label3d(root, sub, Vector3(0, -size.y * 0.27, 0.0155), int(font_px * 0.4), fg.darkened(0.12),
-			Vector3.ZERO, true, 0.0016)
+		Build.label3d(root, sub, Vector3(0, -size.y * 0.27, 0.0158), int(font_px * 0.4), fg.darkened(0.12),
+			Vector3.ZERO, true, 0.0016, App.font_bold)
 	return root
 
 
@@ -275,29 +281,78 @@ static func fuse_box(parent: Node3D) -> Dictionary:
 
 # ------------------------------------------------------------------ الرافعة
 
-## لوحة رافعة من الألمنيوم بإطار تحذيري. تعيد {pivot, lamp}
+## صندوق رافعة صناعي: هيكل فولاذي بجوانب وواجهة، مجرى بقضبان كروم ونقاط توقف، محور بمسامير،
+## ذراع كروم بمقبض مطاطي أحمر، مصباح حالة داخل قفص حماية، لافتة وملصق خطر. تعيد {pivot, lamp}
 static func lever_panel(parent: Node3D, tag: String) -> Dictionary:
-	var al := Build.mat("aluminum")
-	var yel := Build.mat("yellow")
-	var dark := Build.mat("metal_dark")
-	Build.box(parent, Vector3(0.32, 0.64, 0.025), Vector3(0, 0, 0.0125), al, false)
-	_frame(parent, 0.32, 0.64, 0.016, 0.012, 0.027, yel)
-	_screws(parent, 0.32, 0.64, 0.045, 0.027)
-	# مجرى الرافعة
-	Build.box(parent, Vector3(0.05, 0.4, 0.01), Vector3(0, -0.02, 0.027), Build.mat("plastic"), false)
-	Build.label3d(parent, "أعلى", Vector3(0.095, 0.17, 0.0275), 30, Color(0.08, 0.08, 0.1), Vector3.ZERO, true, 0.0011)
-	Build.label3d(parent, "أسفل", Vector3(0.095, -0.17, 0.0275), 30, Color(0.08, 0.08, 0.1), Vector3.ZERO, true, 0.0011)
-	Build.label3d(parent, tag, Vector3(0, -0.285, 0.0275), 32, Color(0.5, 0.05, 0.04), Vector3.ZERO, true, 0.0011)
-	# محور وذراع
-	Build.cyl(parent, 0.034, 0.03, Vector3(0, 0, 0.04), dark, Vector3(90, 0, 0), false, 16)
-	var pivot := _node(parent, Vector3(0, 0, 0.056))
+	var steel := _mat(Color(0.3, 0.33, 0.34), 0.5, 0.5)
+	var steel_d := _mat(Color(0.16, 0.18, 0.19), 0.6, 0.4)
+	var chrome := _mat(Color(0.82, 0.84, 0.86), 0.2, 0.9)
+	var rubber := Build.mat("rubber")
+	var W := 0.34
+	var H := 0.7
+	var D := 0.075
+	var T := 0.012
+	# الهيكل: ظهر + أربعة جوانب + واجهة
+	Build.box(parent, Vector3(W, H, T), Vector3(0, 0, T / 2.0), steel_d, false)
+	Build.box(parent, Vector3(T, H, D), Vector3(-W / 2.0 + T / 2.0, 0, D / 2.0), steel, false)
+	Build.box(parent, Vector3(T, H, D), Vector3(W / 2.0 - T / 2.0, 0, D / 2.0), steel, false)
+	Build.box(parent, Vector3(W, T, D), Vector3(0, H / 2.0 - T / 2.0, D / 2.0), steel, false)
+	Build.box(parent, Vector3(W, T, D), Vector3(0, -H / 2.0 + T / 2.0, D / 2.0), steel, false)
+	Build.box(parent, Vector3(W - 0.02, H - 0.02, T), Vector3(0, 0, D - T / 2.0), steel, false)
+	_screws(parent, W, H, 0.03, D + 0.002)
+	# شريط تحذير في الأعلى
+	var haz := Build.mat("hazard").duplicate() as StandardMaterial3D
+	haz.uv1_scale = Vector3(W / 0.12, 0.07 / 0.12, 1.0)
+	Build.box(parent, Vector3(W - 0.03, 0.07, 0.004), Vector3(0, H / 2.0 - 0.065, D + 0.002), haz, false)
+	# المجرى: فتحة سوداء مع قضيبين من الكروم ونقطتي توقف مطاطيتين
+	Build.box(parent, Vector3(0.06, 0.42, 0.006), Vector3(0, -0.02, D + 0.003), Build.mat("plastic"), false)
+	for sx in [-1.0, 1.0]:
+		Build.box(parent, Vector3(0.006, 0.43, 0.01), Vector3(sx * 0.034, -0.02, D + 0.005), chrome, false)
+	Build.box(parent, Vector3(0.05, 0.02, 0.016), Vector3(0, 0.185, D + 0.008), rubber, false)
+	Build.box(parent, Vector3(0.05, 0.02, 0.016), Vector3(0, -0.225, D + 0.008), rubber, false)
+	# تدريج جانبي
+	for k in 7:
+		var ty := -0.2 + k * 0.065
+		Build.box(parent, Vector3(0.022 if k % 3 == 0 else 0.012, 0.003, 0.002), Vector3(0.075, ty, D + 0.001),
+			_mat(Color(0.9, 0.9, 0.86), 0.5), false)
+	Build.label3d(parent, "أعلى", Vector3(-0.095, 0.17, D + 0.0015), 30, Color(0.92, 0.9, 0.84), Vector3.ZERO, true, 0.0011, App.font_sign)
+	Build.label3d(parent, "أسفل", Vector3(-0.095, -0.2, D + 0.0015), 30, Color(0.92, 0.9, 0.84), Vector3.ZERO, true, 0.0011, App.font_sign)
+	# محور الذراع: قرص كروم بستة مسامير سداسية
+	Build.cyl(parent, 0.052, 0.014, Vector3(0, 0, D + 0.007), steel_d, Vector3(90, 0, 0), false, 24)
+	Build.cyl(parent, 0.042, 0.012, Vector3(0, 0, D + 0.017), chrome, Vector3(90, 0, 0), false, 24)
+	for k in 6:
+		var a := TAU * k / 6.0
+		Build.cyl(parent, 0.0055, 0.008, Vector3(cos(a) * 0.03, sin(a) * 0.03, D + 0.025), steel_d,
+			Vector3(90, 0, 0), false, 6)
+	var pivot := _node(parent, Vector3(0, 0, D + 0.035))
 	pivot.rotation.x = 0.55
-	Build.cyl(pivot, 0.018, 0.32, Vector3(0, 0.16, 0), Build.mat("metal"), Vector3.ZERO, false, 12)
-	Build.sphere(pivot, 0.04, Vector3(0, 0.33, 0), Build.mat("red_plastic"))
-	# مصباح الحالة
+	Build.cyl(pivot, 0.016, 0.34, Vector3(0, 0.17, 0), chrome, Vector3.ZERO, false, 14)
+	Build.cyl(pivot, 0.024, 0.04, Vector3(0, 0.02, 0), chrome, Vector3.ZERO, false, 14)
+	Build.cyl(pivot, 0.027, 0.11, Vector3(0, 0.35, 0), Build.mat("red_plastic"), Vector3.ZERO, false, 16)
+	Build.sphere(pivot, 0.03, Vector3(0, 0.41, 0), Build.mat("red_plastic"))
+	for k in 4:
+		Build.cyl(pivot, 0.0285, 0.006, Vector3(0, 0.315 + k * 0.025, 0), _mat(Color(0.3, 0.03, 0.02), 0.5),
+			Vector3.ZERO, false, 16)
+	# مصباح الحالة داخل قفص حماية
 	var lamp := Build.emissive(Color(1, 0.4, 0.05), 1.5)
-	Build.cyl(parent, 0.032, 0.02, Vector3(0, 0.375, 0.02), dark, Vector3(90, 0, 0), false, 14)
-	Build.sphere(parent, 0.026, Vector3(0, 0.375, 0.03), lamp)
+	Build.cyl(parent, 0.036, 0.018, Vector3(0, 0.275, D + 0.009), steel_d, Vector3(90, 0, 0), false, 18)
+	Build.sphere(parent, 0.024, Vector3(0, 0.275, D + 0.028), lamp)
+	for k in 4:
+		var a2 := TAU * k / 4.0 + PI / 4.0
+		Build.cyl(parent, 0.0022, 0.05, Vector3(cos(a2) * 0.03, 0.275 + sin(a2) * 0.03, D + 0.034), chrome,
+			Vector3(0, 0, 0), false, 6)
+	Build.cyl(parent, 0.034, 0.004, Vector3(0, 0.275, D + 0.058), chrome, Vector3(90, 0, 0), false, 18)
+	# ملصق خطر مثلث
+	var tri := PackedVector2Array([Vector2(0, 1), Vector2(-0.9, -0.7), Vector2(0.9, -0.7)])
+	var mi := MeshInstance3D.new()
+	mi.mesh = Build.poly_mesh(tri, 0.035)
+	mi.material_override = _mat(Color(0.88, 0.66, 0.06), 0.6)
+	mi.position = Vector3(0.095, 0.275, D + 0.0022)
+	parent.add_child(mi)
+	Build.label3d(parent, "!", Vector3(0.095, 0.268, D + 0.0028), 26, Color(0.06, 0.05, 0.04), Vector3.ZERO, true, 0.0011, App.font_sign)
+	# لافتة اسم الرافعة
+	sign_plate(parent, tag, Vector3(0, -0.305, D - 0.004), Vector2(0.27, 0.065), Color(0.34, 0.05, 0.04),
+		Color(0.94, 0.9, 0.84), 44)
 	return {"pivot": pivot, "lamp": lamp}
 
 
@@ -318,24 +373,24 @@ static func corkboard(parent: Node3D) -> void:
 	# ورقة التلميحات الرئيسية
 	var s1 := _node(parent, Vector3(-0.27, 0.0, 0.016), Vector3(0, 0, 2.5))
 	Build.box(s1, Vector3(0.3, 0.42, 0.003), Vector3(0, 0, 0.0015), paper, false)
-	Build.label3d(s1, "تلميحات", Vector3(0, 0.165, 0.004), 56, ink, Vector3.ZERO, true, 0.0011)
-	Build.label3d(s1, "• صِف ما تراه\n• العدد والترتيب\n• اسأل زميلك", Vector3(0, 0.03, 0.004), 38, ink,
-		Vector3.ZERO, true, 0.0011)
+	Build.label3d(s1, "تلميحات", Vector3(0, 0.165, 0.004), 62, ink, Vector3.ZERO, true, 0.0011, App.font_hand_ink)
+	Build.label3d(s1, "• صِف ما تراه\n• العدد والترتيب\n• اسأل زميلك", Vector3(0, 0.03, 0.004), 42, ink,
+		Vector3.ZERO, true, 0.0011, App.font_hand)
 	Build.sphere(s1, 0.013, Vector3(0, 0.2, 0.008), pin_r)
 	# ورقة لاصقة صفراء
 	var s2 := _node(parent, Vector3(0.06, 0.13, 0.016), Vector3(0, 0, -5.0))
 	Build.box(s2, Vector3(0.2, 0.2, 0.003), Vector3(0, 0, 0.0015), sticky, false)
-	Build.label3d(s2, "المشرف\nيراقبنا", Vector3(0, 0.0, 0.004), 42, Color(0.45, 0.05, 0.04), Vector3.ZERO, true, 0.0011)
+	Build.label3d(s2, "المشرف\nيراقبنا", Vector3(0, 0.0, 0.004), 50, Color(0.5, 0.03, 0.03), Vector3.ZERO, true, 0.0011, App.font_hand_ink)
 	Build.sphere(s2, 0.011, Vector3(0, 0.085, 0.008), pin_b)
 	# ورقة ثالثة
 	var s3 := _node(parent, Vector3(0.3, -0.07, 0.016), Vector3(0, 0, 5.5))
 	Build.box(s3, Vector3(0.24, 0.32, 0.003), Vector3(0, 0, 0.0015), pale, false)
-	Build.label3d(s3, "كنتُ هنا\nمن قبل؟", Vector3(0, 0.02, 0.004), 40, ink, Vector3.ZERO, true, 0.0011)
+	Build.label3d(s3, "كنتُ هنا\nمن قبل؟", Vector3(0, 0.02, 0.004), 46, ink, Vector3.ZERO, true, 0.0011, App.font_hand)
 	Build.sphere(s3, 0.012, Vector3(0, 0.15, 0.008), pin_r)
 	# ورقة صغيرة مائلة
 	var s4 := _node(parent, Vector3(0.08, -0.2, 0.016), Vector3(0, 0, -9.0))
 	Build.box(s4, Vector3(0.18, 0.12, 0.003), Vector3(0, 0, 0.0015), paper, false)
-	Build.label3d(s4, "الباب ليس\nالمخرج", Vector3(0, 0.0, 0.004), 34, ink, Vector3.ZERO, true, 0.0011)
+	Build.label3d(s4, "الباب ليس\nالمخرج", Vector3(0, 0.0, 0.004), 40, Color(0.5, 0.03, 0.03), Vector3.ZERO, true, 0.0011, App.font_hand_ink)
 	Build.sphere(s4, 0.01, Vector3(0, 0.05, 0.008), pin_b)
 
 
@@ -415,26 +470,80 @@ static func fire_alarm(parent: Node3D) -> void:
 	Build.label3d(parent, "FIRE", Vector3(0, 0.02, 0.058), 26, Color(0.6, 0.06, 0.04), Vector3.ZERO, true, 0.0009)
 
 
-## لوحة بيضاء بخط يد وأقلام
+static func _board_material() -> StandardMaterial3D:
+	var m := StandardMaterial3D.new()
+	var n := FastNoiseLite.new()
+	n.seed = 33
+	n.frequency = 0.012
+	n.fractal_octaves = 3
+	var t := NoiseTexture2D.new()
+	t.width = 512
+	t.height = 340
+	t.noise = n
+	var g := Gradient.new()
+	g.offsets = PackedFloat32Array([0.0, 0.55, 1.0])
+	g.colors = PackedColorArray([Color(0.8, 0.82, 0.84), Color(0.9, 0.91, 0.92), Color(0.96, 0.96, 0.95)])
+	t.color_ramp = g
+	m.albedo_texture = t
+	m.roughness = 0.45
+	m.metallic_specular = 0.3
+	return m
+
+
+## لوحة بيضاء بخط يد (رقعة) وأقلام وبقع ممسوحة، مع إضاءة علوية تعطي تدرّجاً واقعياً
 static func whiteboard(parent: Node3D) -> void:
 	var w := 1.3
 	var h := 0.85
-	var board := _mat(Color(0.9, 0.91, 0.92), 0.22)
-	Build.box(parent, Vector3(w, h, 0.02), Vector3(0, 0, 0.01), board, false)
+	Build.box(parent, Vector3(w, h, 0.02), Vector3(0, 0, 0.01), _board_material(), false)
 	_frame(parent, w + 0.05, h + 0.05, 0.03, 0.04, 0.02, Build.mat("aluminum"))
 	Build.box(parent, Vector3(w * 0.72, 0.03, 0.07), Vector3(0, -h / 2.0 - 0.03, 0.035), Build.mat("aluminum"), false)
 	var cols := [Color(0.7, 0.05, 0.05), Color(0.08, 0.2, 0.65), Color(0.05, 0.05, 0.05)]
 	for k in 3:
 		Build.cyl(parent, 0.009, 0.12, Vector3(-0.2 + k * 0.18, -h / 2.0 - 0.005, 0.07), _mat(cols[k], 0.4),
 			Vector3(0, 0, 90), false, 8)
-	var blue := Color(0.08, 0.2, 0.62)
-	Build.label3d(parent, "تجربة 7 — تفاعل المحاليل", Vector3(0, 0.3, 0.0215), 54, blue, Vector3.ZERO, true, 0.0013)
-	Build.label3d(parent, "A + B  →  C\nالناتج: ؟؟؟\nلا تفتح الأنبوب الأحمر!", Vector3(0, 0.03, 0.0215), 46,
-		Color(0.1, 0.1, 0.14), Vector3.ZERO, true, 0.0013)
-	Build.label3d(parent, "٣ : ٠٧", Vector3(0.38, -0.3, 0.0215), 40, Color(0.7, 0.05, 0.05), Vector3.ZERO, true, 0.0013)
-	# خط دائرة بالطباشير الأحمر حول كلمة مهمة
-	Build.box(parent, Vector3(0.5, 0.006, 0.001), Vector3(0, -0.09, 0.0215), _mat(Color(0.7, 0.05, 0.05), 0.5),
-		false, Vector3(0, 0, -1.5))
+	var blue := Color(0.07, 0.17, 0.55)
+	var ink := Color(0.07, 0.07, 0.1)
+	var red := Color(0.62, 0.03, 0.03)
+	var z := 0.0215
+	# آثار كتابة قديمة ممسوحة وبقع طباشير/ممحاة
+	Build.label3d(parent, "المعادلة ٢ ← تذكّروا الناتج", Vector3(-0.18, -0.24, z), 46, Color(0.4, 0.42, 0.46, 0.2),
+		Vector3(0, 0, 3), true, 0.0013, App.font_hand)
+	Build.label3d(parent, "٤٢ ؟", Vector3(0.36, 0.08, z), 56, Color(0.4, 0.42, 0.46, 0.16), Vector3(0, 0, -8), true,
+		0.0013, App.font_hand)
+	Build.stain(parent, Vector3(0.28, 0.12, z + 0.0002), Vector2(0.5, 0.22), Vector3.ZERO, Color(0.45, 0.47, 0.5, 0.1))
+	Build.stain(parent, Vector3(-0.3, -0.18, z + 0.0002), Vector2(0.6, 0.2), Vector3(0, 0, 8), Color(0.45, 0.47, 0.5, 0.08))
+	Build.stain(parent, Vector3(0, 0.33, z + 0.0002), Vector2(0.9, 0.12), Vector3.ZERO, Color(0.5, 0.5, 0.52, 0.07))
+	# الكتابة الحالية
+	Build.label3d(parent, "تجربة 7 — تفاعل المحاليل", Vector3(0, 0.3, z), 64, blue, Vector3(0, 0, 1.2), true, 0.0013,
+		App.font_hand)
+	Build.label3d(parent, "A + B  →  C\nالناتج: ؟؟؟", Vector3(0, 0.1, z), 56, ink, Vector3(0, 0, -1.0), true, 0.0013,
+		App.font_hand)
+	Build.label3d(parent, "لا تفتح الأنبوب الأحمر!", Vector3(0.0, -0.06, z), 66, red, Vector3(0, 0, 1.8), true,
+		0.0013, App.font_hand_ink)
+	var rm := _mat(red, 0.5)
+	Build.box(parent, Vector3(0.5, 0.006, 0.001), Vector3(0.0, -0.135, z), rm, false, Vector3(0, 0, -1.0))
+	Build.box(parent, Vector3(0.46, 0.005, 0.001), Vector3(0.02, -0.147, z), rm, false, Vector3(0, 0, 0.8))
+	# تقطّر الحبر الأحمر من الكتابة (لمسة رعب)
+	for dd in [[-0.18, 0.07], [-0.03, 0.15], [0.12, 0.05], [0.25, 0.11]]:
+		var dl: float = dd[1]
+		Build.cyl(parent, 0.0028, dl, Vector3(float(dd[0]), -0.14 - dl / 2.0, z + 0.0004), rm, Vector3.ZERO, false, 6)
+		Build.sphere(parent, 0.0042, Vector3(float(dd[0]), -0.14 - dl, z + 0.0006), rm)
+	Build.label3d(parent, "٣ : ٠٧", Vector3(0.38, -0.3, z), 62, red, Vector3(0, 0, -3), true, 0.0013, App.font_hand_ink)
+	# إضاءة علوية مثبتة فوق اللوحة
+	var bar := _mat(Color(0.2, 0.2, 0.22), 0.4, 0.4)
+	Build.box(parent, Vector3(0.04, 0.2, 0.03), Vector3(0, h / 2.0 + 0.13, 0.04), bar, false)
+	Build.box(parent, Vector3(0.56, 0.04, 0.06), Vector3(0, h / 2.0 + 0.23, 0.09), bar, false)
+	Build.box(parent, Vector3(0.5, 0.008, 0.04), Vector3(0, h / 2.0 + 0.208, 0.095), Build.emissive(Color(1.0, 0.94, 0.82), 2.2), false)
+	var sp := SpotLight3D.new()
+	sp.position = Vector3(0, h / 2.0 + 0.2, 0.1)
+	sp.rotation_degrees = Vector3(-72, 0, 0)
+	sp.light_color = Color(1.0, 0.93, 0.8)
+	sp.spot_range = 1.7
+	sp.spot_angle = 44.0
+	sp.spot_angle_attenuation = 1.3
+	sp.light_energy = 1.5
+	sp.light_specular = 0.25
+	parent.add_child(sp)
 
 
 ## ملصق إرشادات سلامة
@@ -490,3 +599,125 @@ static func sprinkler(parent: Node3D, pos: Vector3) -> void:
 	Build.cyl(parent, 0.012, 0.045, pos + Vector3(0, -0.05, 0), m, Vector3.ZERO, false, 10)
 	Build.cyl(parent, 0.03, 0.005, pos + Vector3(0, -0.078, 0), m, Vector3.ZERO, false, 14)
 	Build.sphere(parent, 0.011, pos + Vector3(0, -0.062, 0), Build.mat("red_plastic"))
+
+
+# ------------------------------------------------------------------ زجاجيات مختبر
+
+static var _lab := {}
+
+
+static func _glass() -> StandardMaterial3D:
+	if _lab.has("glass"):
+		return _lab["glass"]
+	var m := StandardMaterial3D.new()
+	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	m.albedo_color = Color(0.84, 0.93, 0.95, 0.2)
+	m.roughness = 0.05
+	m.metallic_specular = 0.9
+	m.cull_mode = BaseMaterial3D.CULL_DISABLED
+	_lab["glass"] = m
+	return m
+
+
+static func _liquid(c: Color) -> StandardMaterial3D:
+	var m := StandardMaterial3D.new()
+	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	m.albedo_color = Color(c.r, c.g, c.b, 0.8)
+	m.roughness = 0.12
+	m.emission_enabled = true
+	m.emission = c
+	m.emission_energy_multiplier = 0.3
+	return m
+
+
+## أسطوانة/مخروط بنصفي قطر مختلفين (تُستعمل للدوارق)
+static func cone(parent: Node3D, r_top: float, r_bot: float, h: float, pos: Vector3, m: Material,
+		sides := 24) -> MeshInstance3D:
+	var mi := MeshInstance3D.new()
+	var cm := CylinderMesh.new()
+	cm.top_radius = r_top
+	cm.bottom_radius = r_bot
+	cm.height = h
+	cm.radial_segments = sides
+	mi.mesh = cm
+	mi.material_override = m
+	mi.position = pos
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	parent.add_child(mi)
+	return mi
+
+
+## كأس مخبري بسائل وتدريج
+static func beaker(parent: Node3D, pos: Vector3, r: float, h: float, liquid: Color, fill := 0.55) -> Node3D:
+	var n := _node(parent, pos, Vector3(0, randf() * 360.0, 0))
+	cone(n, r, r, 0.004, Vector3(0, 0.002, 0), _glass())
+	cone(n, r, r, h, Vector3(0, h / 2.0, 0), _glass())
+	if fill > 0.0:
+		var lh := h * fill
+		cone(n, r * 0.93, r * 0.93, lh, Vector3(0, 0.005 + lh / 2.0, 0), _liquid(liquid))
+	var white := _mat(Color(0.92, 0.92, 0.9), 0.5)
+	for k in 5:
+		Build.box(n, Vector3(0.016 if k % 2 == 0 else 0.01, 0.0015, 0.002), Vector3(0, h * (0.2 + k * 0.15), r * 0.99),
+			white, false)
+	Build.cyl(n, r * 1.04, 0.003, Vector3(0, h, 0), _glass(), Vector3.ZERO, false, 24)
+	return n
+
+
+## دورق مخروطي (إرلنماير) بسائل
+static func flask(parent: Node3D, pos: Vector3, r: float, h: float, liquid: Color, fill := 0.4) -> Node3D:
+	var n := _node(parent, pos, Vector3(0, randf() * 360.0, 0))
+	var neck_h := h * 0.38
+	var body_h := h - neck_h
+	cone(n, r * 0.2, r, body_h, Vector3(0, body_h / 2.0, 0), _glass())
+	cone(n, r * 0.22, r * 0.2, neck_h, Vector3(0, body_h + neck_h / 2.0, 0), _glass(), 16)
+	cone(n, r * 0.28, r * 0.22, 0.006, Vector3(0, h, 0), _glass(), 16)
+	var lh := body_h * fill
+	var rt := lerpf(r * 0.93, r * 0.2, fill)
+	cone(n, rt, r * 0.93, lh, Vector3(0, 0.004 + lh / 2.0, 0), _liquid(liquid))
+	return n
+
+
+## حامل أنابيب اختبار من الخشب بعدة أنابيب ملونة
+static func test_tube_rack(parent: Node3D, pos: Vector3, colors: Array) -> Node3D:
+	var n := _node(parent, pos, Vector3(0, -6, 0))
+	var wood := Build.mat("wood")
+	var count := colors.size()
+	var span := 0.036 * count
+	Build.box(n, Vector3(span + 0.03, 0.008, 0.06), Vector3(0, 0.004, 0), wood, false)
+	Build.box(n, Vector3(span + 0.03, 0.008, 0.06), Vector3(0, 0.07, 0), wood, false)
+	for sx in [-1.0, 1.0]:
+		Build.box(n, Vector3(0.008, 0.075, 0.06), Vector3(sx * (span / 2.0 + 0.011), 0.037, 0), wood, false)
+	for i in count:
+		var x := -span / 2.0 + 0.018 + i * 0.036
+		cone(n, 0.0105, 0.0105, 0.115, Vector3(x, 0.062, 0), _glass(), 14)
+		var lh := 0.03 + 0.012 * (i % 3)
+		cone(n, 0.0088, 0.0088, lh, Vector3(x, 0.012 + lh / 2.0, 0), _liquid(colors[i]), 12)
+	return n
+
+
+## ثلاثة أطباق بتري مكدّسة مع آجار
+static func petri_stack(parent: Node3D, pos: Vector3) -> Node3D:
+	var n := _node(parent, pos)
+	for i in 3:
+		cone(n, 0.045, 0.045, 0.009, Vector3(0, 0.0045 + i * 0.0105, 0), _glass())
+		cone(n, 0.041, 0.041, 0.004, Vector3(0, 0.004 + i * 0.0105, 0), _liquid(Color(0.85, 0.7, 0.25)))
+	return n
+
+
+## كوب قهوة بارد بحلقة على الطاولة
+static func mug(parent: Node3D, pos: Vector3, tint := Color(0.88, 0.87, 0.82)) -> Node3D:
+	var n := _node(parent, pos, Vector3(0, randf() * 360.0, 0))
+	var ceramic := _mat(tint, 0.25)
+	cone(n, 0.04, 0.036, 0.09, Vector3(0, 0.045, 0), ceramic)
+	cone(n, 0.034, 0.034, 0.002, Vector3(0, 0.082, 0), _mat(Color(0.12, 0.07, 0.04), 0.1))
+	Build.box(n, Vector3(0.008, 0.05, 0.03), Vector3(0.05, 0.05, 0), ceramic, false)
+	Build.box(n, Vector3(0.02, 0.008, 0.03), Vector3(0.044, 0.07, 0), ceramic, false)
+	Build.box(n, Vector3(0.02, 0.008, 0.03), Vector3(0.044, 0.03, 0), ceramic, false)
+	Build.stain(parent, pos + Vector3(0.0, 0.0015, 0.0), Vector2(0.14, 0.14), Vector3(-90, 0, 0), Color(0.18, 0.1, 0.04, 0.3))
+	return n
+
+
+## قلم رصاص/حبر موضوع على الطاولة
+static func pen(parent: Node3D, pos: Vector3, yaw: float, color: Color) -> void:
+	var n := _node(parent, pos, Vector3(0, yaw, 0))
+	cone(n, 0.0035, 0.0035, 0.14, Vector3(0, 0.0035, 0), _mat(color, 0.35)).rotation_degrees = Vector3(0, 0, 90)
