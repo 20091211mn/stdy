@@ -96,7 +96,11 @@ func _ready() -> void:
 	if shots_mode:
 		print("R2 secret+shelves ", Time.get_ticks_msec() - t0)
 	_build_furniture()
+	if shots_mode:
+		print("R2 furniture ", Time.get_ticks_msec() - t0)
 	_build_puzzles()
+	if shots_mode:
+		print("R2 puzzles ", Time.get_ticks_msec() - t0)
 	_build_atmosphere()
 	if shots_mode:
 		print("R2 furniture+puzzles+atmosphere ", Time.get_ticks_msec() - t0)

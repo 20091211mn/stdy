@@ -493,6 +493,13 @@ static func label3d(parent: Node3D, text: String, pos: Vector3, size := 48, colo
 	return l
 
 
+## طباعة تتبّع أثناء التصوير على CI فقط (لتحديد أي خطوة تتأخر)
+static func dbg(msg: String) -> void:
+	var tree := Engine.get_main_loop() as SceneTree
+	if tree and tree.root.has_meta("shots"):
+		print("BUILD ", msg, " @", Time.get_ticks_msec())
+
+
 static func has_model(slot: String) -> bool:
 	return ResourceLoader.exists("res://assets/ph/models/%s/%s.gltf" % [slot, slot])
 
@@ -520,9 +527,11 @@ static func model(parent: Node3D, slot: String, pos: Vector3, yaw_deg: float, bo
 		solid := false) -> Node3D:
 	if not has_model(slot):
 		return null
+	dbg("model %s load" % slot)
 	var scene := load("res://assets/ph/models/%s/%s.gltf" % [slot, slot]) as PackedScene
 	if scene == null:
 		return null
+	dbg("model %s loaded" % slot)
 	var wrap := Node3D.new()
 	wrap.position = pos
 	wrap.rotation_degrees.y = yaw_deg
@@ -532,6 +541,7 @@ static func model(parent: Node3D, slot: String, pos: Vector3, yaw_deg: float, bo
 		wrap.queue_free()
 		return null
 	wrap.add_child(inst)
+	dbg("model %s instanced" % slot)
 	var bb := _mesh_aabb(inst, wrap)
 	if bb.size.y < 0.001:
 		wrap.queue_free()
@@ -561,6 +571,7 @@ static func model(parent: Node3D, slot: String, pos: Vector3, yaw_deg: float, bo
 		contact_shadow(wrap, Vector2(bb.size.x * s + 0.5, bb.size.z * s + 0.5))
 	# الأبعاد الفعلية بعد الملاءمة (في فضاء الغلاف) لوضع أغراض فوقه بدقة
 	wrap.set_meta("size", bb.size * s)
+	dbg("model %s done" % slot)
 	return wrap
 
 
