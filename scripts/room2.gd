@@ -70,6 +70,7 @@ var _exit_zone: Area3D
 var _portrait: Dictionary = {}
 var _pupil_base: Array = []
 var _flickers: Array = []
+var _fire_flames: Array = []
 var _timer_labels: Array = []
 var _timer_running := false
 var _elapsed := 0.0
@@ -764,6 +765,11 @@ func _animate(delta: float) -> void:
 		l.light_energy = float(fl["base"]) * k * _dim
 		for f: MeshInstance3D in fl["flames"]:
 			f.scale = Vector3(0.7, 1.7 * (0.9 + 0.2 * sin(t * 9.0 + ph + f.position.x * 30.0)), 0.7)
+	for ff: MeshInstance3D in _fire_flames:
+		var bs: Vector3 = ff.get_meta("bs")
+		var fph: float = ff.get_meta("ph")
+		var wob := 0.85 + 0.25 * sin(t * 11.0 + fph) + 0.12 * sin(t * 23.0 + fph * 2.3)
+		ff.scale = Vector3(bs.x * (1.1 - 0.15 * wob), bs.y * wob * _dim, bs.z)
 	# عينا اللوحة تتبعان اللاعب
 	if local_player and not _portrait.is_empty():
 		var proot: Node3D = _portrait["root"]
@@ -843,9 +849,9 @@ func _build_environment() -> void:
 	env.background_color = Color(0.1, 0.09, 0.09)
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
 	env.ambient_light_color = Color(0.7, 0.62, 0.56)
-	env.ambient_light_energy = 0.2
+	env.ambient_light_energy = 0.32
 	env.tonemap_mode = Environment.TONE_MAPPER_AGX
-	env.tonemap_exposure = 1.3
+	env.tonemap_exposure = 1.5
 	env.fog_enabled = true
 	env.fog_light_color = Color(0.12, 0.09, 0.075)
 	env.fog_density = 0.02
@@ -1096,15 +1102,16 @@ func _build_furniture() -> void:
 	_timer_labels.append(tl)
 	# --- الأرشيف: علبة العرض وأثاث ولوحة ومدفأة وساعة
 	_case = P2.display_case(self, Vector3(0, 0, -3.6))
-	P2.fireplace(self, Vector3(-1.9, 0, -5.5), H)
+	var fp := P2.fireplace(self, Vector3(-1.9, 0, -5.5), H)
+	_fire_flames = fp["fire"]
 	var fl := OmniLight3D.new()
 	fl.position = Vector3(-1.9, 0.55, -4.9)
 	fl.light_color = Color(1.0, 0.38, 0.12)
-	fl.light_energy = 1.5
-	fl.omni_range = 5.5
+	fl.light_energy = 2.3
+	fl.omni_range = 6.0
 	fl.omni_attenuation = 1.2
 	add_child(fl)
-	_flickers.append({"light": fl, "base": 1.5, "ph": 4.1, "flames": []})
+	_flickers.append({"light": fl, "base": 2.3, "ph": 4.1, "flames": []})
 	var mc := P2.candelabra(self, Vector3(-1.5, 1.88, -5.18), 3)
 	_flickers.append({"light": mc["light"], "base": 0.6, "ph": 3.0, "flames": mc["flames"]})
 	Build.model(self, "oillamp", Vector3(-2.4, 1.88, -5.18), 0.0, Vector3(0.16, 0.3, 0.16))
@@ -1176,6 +1183,14 @@ func _build_puzzles() -> void:
 	(tp["root"] as Node3D).add_child(_mural_root)
 	_mural_root.visible = false
 	_uv_groups.append(_mural_root)
+	for fx: float in [-5.7, 5.7]:
+		var fill := OmniLight3D.new()
+		fill.position = Vector3(fx, 2.3, 3.3)
+		fill.light_color = Color(1.0, 0.78, 0.55)
+		fill.light_energy = 0.4
+		fill.omni_range = 3.4
+		fill.shadow_enabled = false
+		add_child(fill)
 	var sea := _node3d(Vector3(6.97, 1.75, 3.3), Vector3(0, -90, 0))
 	var canvas := StandardMaterial3D.new()
 	canvas.albedo_color = Color(0.05, 0.08, 0.12)

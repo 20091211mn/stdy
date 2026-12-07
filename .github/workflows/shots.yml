@@ -73,7 +73,7 @@ jobs:
               --path . -s tools/shots.gd -- shots_out chars 40 2>&1 | tee shots_chars.log || true
           else
             # الغرفة 2 في مهمة منفصلة وبالتوازي (رسمها بطيء على المعالج البرمجي)
-            xvfb-run -a -s "-screen 0 1700x900x24" timeout -s SEGV -k 20 420 ./godot --audio-driver Dummy \
+            xvfb-run -a -s "-screen 0 1700x900x24" timeout -s SEGV -k 20 700 ./godot --audio-driver Dummy \
               --rendering-method mobile --rendering-driver vulkan --resolution 1560x720 \
               --path . -s tools/shots.gd -- shots_out room2 50 2>&1 | tee shots_room2.log || true
           fi

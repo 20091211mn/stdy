@@ -478,9 +478,26 @@ static func fireplace(parent: Node3D, pos: Vector3, ceil_y: float) -> Dictionary
 		var e := Build.sphere(n, 0.045, Vector3(-0.32 + float(k) * 0.11, 0.045, 0.22 + float(k % 3) * 0.05), ember)
 		e.scale = Vector3(1.0, 0.45, 0.8)
 		e.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	# ألسنة لهب متراقصة (كرات مستطيلة متوهجة) وهالة خلفها
+	var fire_a := Build.emissive(Color(1.0, 0.42, 0.08), 3.2)
+	fire_a.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	var fire_b := Build.emissive(Color(1.0, 0.82, 0.38), 4.0)
+	fire_b.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	var flames: Array = []
+	var spec := [[-0.26, 0.2, 0.45], [-0.08, 0.24, 0.62], [0.12, 0.22, 0.55], [0.3, 0.19, 0.4], [0.0, 0.25, 0.3]]
+	for k in spec.size():
+		var sp: Array = spec[k]
+		var inner := k == 4
+		var f := Build.sphere(n, 0.1, Vector3(float(sp[0]), 0.16 + float(sp[2]) * 0.5, 0.24), fire_b if inner else fire_a)
+		f.scale = Vector3(float(sp[1]) * 4.0, float(sp[2]) * 5.0, 0.8)
+		f.set_meta("bs", f.scale)
+		f.set_meta("ph", float(k) * 1.7)
+		f.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		flames.append(f)
+	Build.glow_sprite(n, Vector3(0, 0.45, 0.2), 1.5, Color(1.0, 0.5, 0.15, 0.55))
 	# فتحة الأسود على الأرضية أمام المدفأة
 	Build.stain(n, Vector3(0, 0.045, 0.7), Vector2(1.6, 0.9), Vector3(-90, 0, 0), Color(0.0, 0.0, 0.0, 0.5))
-	return {"node": n, "ember": ember}
+	return {"node": n, "ember": ember, "fire": flames}
 
 
 # ------------------------------------------------------------------ ساعة الجد
@@ -718,6 +735,9 @@ static func portrait(parent: Node3D, pos: Vector3, yaw_deg: float, w := 0.9) -> 
 	var gold := _m(Color(0.62, 0.46, 0.18), 0.4, 0.6)
 	var canvas := _m(Color(1, 1, 1), 0.45)
 	canvas.albedo_texture = portrait_texture()
+	canvas.emission_enabled = true
+	canvas.emission_texture = portrait_texture()
+	canvas.emission_energy_multiplier = 0.45
 	Build.box(n, Vector3(w, h, 0.02), Vector3(0, 0, 0.01), canvas, false)
 	var fw := 0.07
 	Build.box(n, Vector3(w + fw * 2.0, fw, 0.06), Vector3(0, h / 2.0 + fw / 2.0, 0.03), gold, false)
