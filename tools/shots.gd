@@ -125,6 +125,10 @@ func _run() -> void:
 		quit()
 		return
 
+	if _mode == "room2":
+		await _room2()
+		return
+
 	# منظور اللاعب كما في الهاتف (مع الواجهة)
 	var h = _game.get("hud")
 	if h:
@@ -172,6 +176,84 @@ func _run() -> void:
 	_game.call("_put", "exit", true)
 	await _wait(3.2)
 	await _shot("door_open", Vector3(-3.5, 1.5, -1.6), Vector3(-3.5, 1.4, -4.6), 66.0)
+
+	# --- الباب الثقيل المؤدي إلى الغرفة 2
+	await _shot("door2_closed", Vector3(-3.5, 1.55, -4.6), Vector3(-3.5, 1.3, -7.0), 62.0)
+	await _shot("door2_wheel", Vector3(-3.5, 1.4, -5.9), Vector3(-3.5, 1.2, -7.0), 50.0)
+	_game.call("_put", "done", true)
+	await _wait(6.5)
+	await _shot("door2_open", Vector3(-3.5, 1.5, -5.0), Vector3(-3.5, 1.2, -9.5), 66.0)
+	await _shot("airlock", Vector3(-3.5, 1.6, -7.4), Vector3(-3.5, 1.2, -10.4), 70.0)
+
+	print("SHOTS DONE ", _n)
+	quit()
+
+
+func _room2() -> void:
+	var net: Node = root.get_node("Net")
+	# --- الغرفة 2: المكتبة
+	net.call("goto_room2", 0.0)
+	var t0 := Time.get_ticks_msec()
+	for i in 12:
+		await _wait(2.0)
+		print("R2WAIT ", i, " frames=", Engine.get_frames_drawn(), " ms=", Time.get_ticks_msec() - t0,
+			" scene=", current_scene.name if current_scene else "null")
+		if current_scene and current_scene.name == "Room2" and i >= 2:
+			break
+	_game = current_scene
+	if _game == null or _game.name != "Room2" or _game.get("hud") == null:
+		print("SHOT room2 scene not found or failed to load")
+		quit(1)
+		return
+	var h2 = _game.get("hud")
+	h2.visible = true
+	await _wait(1.0)
+	await _snap("r2_player_view")
+	await _shot("r2_hall", Vector3(0.0, 1.7, 4.8), Vector3(0.0, 1.3, -1.5), 70.0)
+	await _shot("r2_table", Vector3(-1.4, 1.5, 3.7), Vector3(0.0, 0.8, 2.3), 58.0)
+	await _shot("r2_table_far", Vector3(3.5, 1.7, 4.6), Vector3(-0.5, 1.0, 1.8), 66.0)
+	await _shot("r2_grille", Vector3(0.0, 1.6, 0.9), Vector3(0.0, 1.6, -3.0), 66.0)
+	await _shot("r2_archive", Vector3(0.0, 1.7, -2.0), Vector3(-1.2, 1.3, -5.0), 74.0)
+	await _shot("r2_clock", Vector3(-0.3, 1.6, -3.3), Vector3(-0.3, 1.45, -5.4), 52.0)
+	await _shot("r2_fireplace", Vector3(-1.9, 1.7, -2.8), Vector3(-1.9, 2.0, -5.4), 58.0)
+	await _shot("r2_books", Vector3(-3.9, 1.5, -3.2), Vector3(-3.95, 1.4, -5.3), 50.0)
+	await _shot("r2_window_moon", Vector3(-3.6, 1.6, 2.6), Vector3(-6.9, 1.6, 0.9), 68.0)
+	await _shot("r2_tapestry", Vector3(-4.0, 1.6, 3.3), Vector3(-7.0, 1.75, 3.3), 60.0)
+	await _shot("r2_door_in", Vector3(0.0, 1.6, 2.6), Vector3(0.0, 1.5, 5.5), 62.0)
+	# المصباح فوق البنفسجي في يد اللاعب: يكشف الرموز والوقت المخفي
+	_game.call("_put", "uv", "p1")
+	await _wait(1.2)
+	await _shot("r2_uv_tapestry", Vector3(-4.0, 1.6, 3.3), Vector3(-7.0, 1.75, 3.3), 60.0)
+	await _shot("r2_uv_clock", Vector3(3.6, 1.6, 3.3), Vector3(7.0, 1.75, 3.3), 60.0)
+	_game.call("_put", "uv", "stand")
+	# بعد حل اللغز الأول: ترتفع الشبكة
+	_game.call("_put", "bseq", [0, 1, 2])
+	await _wait(0.6)
+	await _shot("r2_books_pulled", Vector3(-3.9, 1.5, -3.2), Vector3(-3.95, 1.4, -5.3), 50.0)
+	_game.call("_put", "bseq", [])
+	_game.call("_put", "bdone", true)
+	_game.call("_put", "gate", true)
+	await _wait(4.0)
+	await _shot("r2_gate_open", Vector3(0.0, 1.6, 1.0), Vector3(0.0, 1.6, -3.0), 66.0)
+	_game.call("_put", "plates", 3)
+	_game.call("_put", "case", true)
+	await _wait(3.0)
+	await _shot("r2_plate", Vector3(-3.2, 1.7, 2.4), Vector3(-5.6, 0.0, 1.0), 56.0)
+	await _shot("r2_case_open", Vector3(0.0, 1.6, -2.0), Vector3(0.0, 0.9, -3.6), 46.0)
+	_game.call("_put", "key", "used")
+	_game.call("_put", "cdoor", true)
+	await _wait(3.0)
+	await _shot("r2_clock_open", Vector3(-0.3, 1.3, -3.2), Vector3(-0.3, 0.9, -5.4), 48.0)
+	var tc: Array = _game.get("state")["tcode"]
+	_game.call("_put", "hh", int(tc[0]))
+	_game.call("_put", "mm", int(tc[1]))
+	_game.call("_put", "secret", true)
+	await _wait(12.0)
+	await _shot("r2_secret_open", Vector3(3.0, 1.6, -2.4), Vector3(4.4, 1.3, -6.5), 70.0)
+	await _shot("r2_corridor", Vector3(4.2, 1.6, -5.2), Vector3(4.2, 1.2, -9.3), 66.0)
+	_game.call("_put", "done", true)
+	await _wait(2.5)
+	await _shot("r2_end", Vector3(0.0, 1.7, 4.8), Vector3(0.0, 1.3, -1.5), 70.0, true)
 
 	print("SHOTS DONE ", _n)
 	quit()

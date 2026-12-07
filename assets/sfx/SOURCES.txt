@@ -16,3 +16,4 @@ hum                     Ziph - "Some sounds" (spacestationhum01seamless)
 amb                     techiew - "Ambient horror"
 
 Fonts (assets/fonts): Tajawal (Boutros Fonts) and Reem Kufi (Khaled Hosny / Mohamed Gaber) - SIL Open Font License 1.1.
+Fonts added (assets/fonts): Blaka Ink (Google Fonts, SIL OFL 1.1) and Aref Ruqaa / Aref Ruqaa Ink (Abdullah Aref, SIL OFL 1.1) - used for signs, handwriting and horror scrawls.
