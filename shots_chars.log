@@ -1,0 +1,117 @@
+Godot Engine v4.7.2.stable.official.ed1daf0bf - https://godotengine.org
+Vulkan 1.4.354 - Forward Mobile - Using Device #0: Unknown - llvmpipe (LLVM 22.1.2, 256 bits)
+
+WARNING: Volumetric fog is only available when using the Forward+ renderer.
+     at: environment_set_volumetric_fog (servers/rendering/storage/environment_storage.cpp:458)
+     GDScript backtrace (most recent call first):
+         [0] _build_corridor (res://scripts/main_menu.gd:557)
+         [1] _build_frame (res://scripts/main_menu.gd:80)
+         [2] _ready (res://scripts/main_menu.gd:51)
+SHOT shots_out/41_menu.jpg (1560, 720) err=0
+SHOT shots_out/42_menu_char2.jpg (1560, 720) err=0
+SHOT shots_out/43_menu_char4.jpg (1560, 720) err=0
+BUILD model desk load @20144
+BUILD model desk loaded @20194
+BUILD model desk instanced @20194
+BUILD model desk done @20200
+BUILD model chair load @20200
+BUILD model chair loaded @20277
+BUILD model chair instanced @20278
+BUILD model chair done @20278
+BUILD model lamp load @20278
+BUILD model lamp loaded @20433
+BUILD model lamp instanced @20434
+BUILD model lamp done @20434
+BUILD model notepads load @20596
+BUILD model notepads loaded @20653
+BUILD model notepads instanced @20653
+BUILD model notepads done @20653
+BUILD model micro load @20653
+BUILD model micro loaded @20717
+BUILD model micro instanced @20717
+BUILD model micro done @20717
+BUILD model box load @20718
+BUILD model box loaded @20766
+BUILD model box instanced @20766
+BUILD model box done @20766
+BUILD model box load @20766
+BUILD model box loaded @20766
+BUILD model box instanced @20766
+BUILD model box done @20767
+BUILD model box load @20767
+BUILD model box loaded @20767
+BUILD model box instanced @20767
+BUILD model box done @20767
+BUILD model shelf load @20767
+BUILD model shelf loaded @20816
+BUILD model shelf instanced @20816
+BUILD model shelf done @20817
+BUILD model shelf load @20817
+BUILD model shelf loaded @20817
+BUILD model shelf instanced @20817
+BUILD model shelf done @20817
+BUILD model plant load @20817
+BUILD model plant loaded @20927
+BUILD model plant instanced @20927
+BUILD model plant done @20930
+BUILD model plant load @20930
+BUILD model plant loaded @20931
+BUILD model plant instanced @20931
+BUILD model plant done @20931
+BUILD model plant load @20931
+BUILD model plant loaded @20932
+BUILD model plant instanced @20932
+BUILD model plant done @20932
+BUILD model plant load @20932
+BUILD model plant loaded @20932
+BUILD model plant instanced @20932
+BUILD model plant done @20934
+BUILD model desk load @20941
+BUILD model desk loaded @20941
+BUILD model desk instanced @20942
+BUILD model desk done @20942
+BUILD model chair load @20942
+BUILD model chair loaded @20942
+BUILD model chair instanced @20942
+BUILD model chair done @20942
+BUILD model bunsen load @20958
+BUILD model bunsen loaded @21019
+BUILD model bunsen instanced @21019
+BUILD model bunsen done @21019
+BUILD model multimeter load @21020
+BUILD model multimeter loaded @21068
+BUILD model multimeter instanced @21068
+BUILD model multimeter done @21068
+BUILD model notepads load @21068
+BUILD model notepads loaded @21068
+BUILD model notepads instanced @21071
+BUILD model notepads done @21071
+BUILD model stationery load @21072
+BUILD model stationery loaded @21184
+BUILD model stationery instanced @21185
+BUILD model stationery done @21185
+BUILD model trash load @21220
+BUILD model trash loaded @21359
+BUILD model trash instanced @21359
+BUILD model trash done @21360
+BUILD model extinguisher load @21360
+BUILD model extinguisher loaded @21491
+BUILD model extinguisher instanced @21491
+BUILD model extinguisher done @21491
+BUILD model cart load @21491
+BUILD model cart loaded @21546
+BUILD model cart instanced @21547
+BUILD model cart done @21547
+BUILD model box load @21547
+BUILD model box loaded @21547
+BUILD model box instanced @21547
+BUILD model box done @21548
+BUILD model box load @21548
+BUILD model box loaded @21548
+BUILD model box instanced @21548
+BUILD model box done @21548
+SHOT shots_out/44_characters.jpg (1560, 720) err=0
+SHOT shots_out/45_characters_close.jpg (1560, 720) err=0
+SHOTS DONE 45
+WARNING: 3 ObjectDB instances were leaked at exit (run with `--verbose` for details).
+   at: cleanup (core/object/object.cpp:2536)
