@@ -779,10 +779,12 @@ func _animate(delta: float) -> void:
 			var p: MeshInstance3D = pl[i]
 			var base: Vector3 = _pupil_base[i]
 			p.position = base + Vector3(clampf(d.x, -1.0, 1.0) * 0.009, clampf(d.y - 0.1, -1.0, 1.0) * 0.006, 0.0)
-	# البندول
+	# البندول: تمايل خفيف دائم (ساعة قديمة شبه متوقفة) يتحوّل لتأرجح كامل وواقعي بعد فتح بابها
 	if not _clock.is_empty():
 		var pend: Node3D = _clock["pendulum"]
-		pend.rotation.z = sin(t * 2.6) * 0.13 if state["cdoor"] else 0.0
+		var p_amp := 0.13 if state["cdoor"] else 0.022
+		var p_spd := 2.6 if state["cdoor"] else 1.05
+		pend.rotation.z = sin(t * p_spd) * p_amp
 	# أصوات وأحداث مرعبة نادرة
 	_creak_t -= delta
 	if _creak_t <= 0.0:
@@ -937,6 +939,64 @@ func _side_wall(sx: float) -> void:
 		_window(sx, zc)
 
 
+var _sky_tex: ImageTexture
+var _moon_tex: ImageTexture
+
+
+## سماء ليلية متدرّجة مع نجوم (بدل لون مسطح واحد)
+func _make_sky_texture() -> ImageTexture:
+	if _sky_tex:
+		return _sky_tex
+	var w := 96
+	var h := 160
+	var img := Image.create(w, h, false, Image.FORMAT_RGB8)
+	var top := Color(0.015, 0.025, 0.07)
+	var bot := Color(0.09, 0.13, 0.22)
+	for y in h:
+		var row := top.lerp(bot, float(y) / float(h))
+		for x in w:
+			img.set_pixel(x, y, row)
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 918
+	for i in 55:
+		var sx2 := rng.randi_range(0, w - 1)
+		var sy2 := rng.randi_range(0, int(h * 0.7))
+		var b := rng.randf_range(0.5, 1.0)
+		img.set_pixel(sx2, sy2, Color(b, b, minf(1.0, b * 0.95 + 0.05)))
+	_sky_tex = ImageTexture.create_from_image(img)
+	return _sky_tex
+
+
+## قمر بسطح وفوهات محفورة خفيفة (بدل كرة بيضاء مسطحة اللون)
+func _make_moon_texture() -> ImageTexture:
+	if _moon_tex:
+		return _moon_tex
+	var s := 48
+	var img := Image.create(s, s, false, Image.FORMAT_RGBA8)
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 42
+	var craters: Array = []
+	for i in 8:
+		craters.append(Vector2(rng.randf_range(s * 0.2, s * 0.8), rng.randf_range(s * 0.2, s * 0.8)))
+	var c := Vector2(s, s) * 0.5
+	for y in s:
+		for x in s:
+			var p := Vector2(x, y)
+			var d := p.distance_to(c) / (s * 0.5)
+			if d > 1.0:
+				img.set_pixel(x, y, Color(0, 0, 0, 0))
+				continue
+			var shade := 0.94 - 0.22 * d
+			for cr in craters:
+				var cd: float = p.distance_to(cr) / (s * 0.1)
+				if cd < 1.0:
+					shade -= (1.0 - cd) * 0.16
+			shade = clampf(shade, 0.4, 1.0)
+			img.set_pixel(x, y, Color(shade * 0.9, shade * 0.93, shade, 1.0))
+	_moon_tex = ImageTexture.create_from_image(img)
+	return _moon_tex
+
+
 func _window(sx: float, zc: float) -> void:
 	var wood := P2.dark_wood()
 	var xin := sx * 7.04
@@ -947,15 +1007,35 @@ func _window(sx: float, zc: float) -> void:
 	for dz in [-0.6, 0.6]:
 		Build.box(self, Vector3(0.12, 2.3, 0.07), Vector3(xin, 2.1, zc + dz), wood, false)
 	Build.box(self, Vector3(0.12, 0.07, 1.27), Vector3(xin, 3.27, zc), wood, false)
-	# سماء الليل خلف النافذة وقمر
+	# سماء الليل خلف النافذة: تدرّج ونجوم حقيقية بدل لون مسطح واحد
 	var sky := StandardMaterial3D.new()
 	sky.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	sky.albedo_color = Color(0.07, 0.1, 0.19)
-	Build.box(self, Vector3(0.05, 3.4, 2.2), Vector3(sx * 7.7, 2.0, zc), sky, false)
+	sky.albedo_texture = _make_sky_texture()
+	var sky_quad := QuadMesh.new()
+	sky_quad.size = Vector2(2.2, 3.4)
+	var sky_mi := MeshInstance3D.new()
+	sky_mi.mesh = sky_quad
+	sky_mi.material_override = sky
+	sky_mi.position = Vector3(sx * 7.7, 2.0, zc)
+	sky_mi.rotation_degrees = Vector3(0, -90.0 * sx, 0)
+	sky_mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(sky_mi)
+	# قمر بسطح وفوهات بدل كرة بيضاء مصمتة
 	var moon := StandardMaterial3D.new()
 	moon.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	moon.albedo_color = Color(0.75, 0.82, 1.0)
+	moon.albedo_texture = _make_moon_texture()
 	Build.sphere(self, 0.28, Vector3(sx * 7.6, 2.9, zc + 0.15), moon)
+	# أفق مبانٍ/أشجار عارية بعيدة بين الزجاج والسماء (عمق واقعي بدل الفراغ)
+	var sil := StandardMaterial3D.new()
+	sil.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	sil.albedo_color = Color(0.015, 0.02, 0.035)
+	var rb := RandomNumberGenerator.new()
+	rb.seed = 7 + int(sx * 3.0 + zc)
+	for i in 6:
+		var bw := rb.randf_range(0.22, 0.5)
+		var bh := rb.randf_range(0.22, 0.68)
+		Build.box(self, Vector3(0.03, bh, bw), Vector3(sx * 7.5, 1.02 + bh / 2.0, zc - 0.9 + float(i) * 0.36 + bw / 2.0),
+			sil, false)
 	# ضوء القمر عبر النافذة (ظلال القضبان على الأرض عند الجودة الأعلى)
 	var l := SpotLight3D.new()
 	l.light_color = Color(0.55, 0.68, 1.0)

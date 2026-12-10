@@ -499,8 +499,9 @@ func _build_panel() -> Control:
 
 	var scroll := ScrollContainer.new()
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_SHOW_NEVER
+	scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO
 	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	scroll.gui_input.connect(_on_screen_scroll_input.bind(scroll))
 	col.add_child(scroll)
 	_screen = VBoxContainer.new()
 	_screen.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -513,6 +514,31 @@ func _build_panel() -> Control:
 	_status.add_theme_font_size_override("font_size", 20)
 	col.add_child(_status)
 	return panel
+
+
+## تمرير شاشة الإعدادات/القوائم باللمس (ScrollContainer لا يدعم السحب باللمس تلقائياً)
+var _screen_touch_active := false
+var _screen_touch_index := -1
+var _screen_mouse_down := false
+
+
+func _on_screen_scroll_input(event: InputEvent, scroll: ScrollContainer) -> void:
+	if event is InputEventScreenTouch:
+		if event.pressed:
+			_screen_touch_active = true
+			_screen_touch_index = event.index
+		elif event.index == _screen_touch_index:
+			_screen_touch_active = false
+			_screen_touch_index = -1
+	elif event is InputEventScreenDrag:
+		if event.index == _screen_touch_index:
+			scroll.scroll_vertical -= int(round(event.relative.y))
+	elif event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT:
+		if not _screen_touch_active:
+			_screen_mouse_down = event.pressed
+	elif event is InputEventMouseMotion:
+		if _screen_mouse_down and not _screen_touch_active and (event.button_mask & MOUSE_BUTTON_MASK_LEFT):
+			scroll.scroll_vertical -= int(round(event.relative.y))
 
 
 func _build_corridor(vp: SubViewport) -> void:
@@ -687,6 +713,8 @@ func _label(text: String, size := 22, color := Color(0.82, 0.86, 0.9), parent: C
 ## بطاقة داكنة بإطار رفيع؛ تعيد الحاوية الداخلية
 func _card(parent: Control = null, tint := Color(1, 1, 1, 0.045)) -> VBoxContainer:
 	var pc := PanelContainer.new()
+	# يسمح بمرور لمسة السحب عبر البطاقة لتصل حاوية التمرير الأب (وإلا تُبتلع هنا)
+	pc.mouse_filter = Control.MOUSE_FILTER_PASS
 	var sb := App.box_style(tint, 4, Color(1, 1, 1, 0.09), 1)
 	sb.content_margin_top = 14
 	sb.content_margin_bottom = 14

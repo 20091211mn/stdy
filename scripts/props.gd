@@ -326,12 +326,14 @@ static func lever_panel(parent: Node3D, tag: String) -> Dictionary:
 			Vector3(90, 0, 0), false, 6)
 	var pivot := _node(parent, Vector3(0, 0, D + 0.035))
 	pivot.rotation.x = 0.55
-	Build.cyl(pivot, 0.016, 0.34, Vector3(0, 0.17, 0), chrome, Vector3.ZERO, false, 14)
-	Build.cyl(pivot, 0.024, 0.04, Vector3(0, 0.02, 0), chrome, Vector3.ZERO, false, 14)
-	Build.cyl(pivot, 0.027, 0.11, Vector3(0, 0.35, 0), Build.mat("red_plastic"), Vector3.ZERO, false, 16)
-	Build.sphere(pivot, 0.03, Vector3(0, 0.41, 0), Build.mat("red_plastic"))
+	# قياس الذراع محسوب بحيث يبقى طرفها داخل حدود الإطار والمجرى عند طرفي الحركة
+	# (0.55rad أعلى و2.55rad أسفل) ولا تحجب مصباح الحالة/الملصق المثلثي عند y≈0.275
+	Build.cyl(pivot, 0.016, 0.085, Vector3(0, 0.0425, 0), chrome, Vector3.ZERO, false, 14)
+	Build.cyl(pivot, 0.024, 0.03, Vector3(0, 0.015, 0), chrome, Vector3.ZERO, false, 14)
+	Build.cyl(pivot, 0.026, 0.065, Vector3(0, 0.115, 0), Build.mat("red_plastic"), Vector3.ZERO, false, 16)
+	Build.sphere(pivot, 0.026, Vector3(0, 0.155, 0), Build.mat("red_plastic"))
 	for k in 4:
-		Build.cyl(pivot, 0.0285, 0.006, Vector3(0, 0.315 + k * 0.025, 0), _mat(Color(0.3, 0.03, 0.02), 0.5),
+		Build.cyl(pivot, 0.0285, 0.005, Vector3(0, 0.088 + k * 0.016, 0), _mat(Color(0.3, 0.03, 0.02), 0.5),
 			Vector3.ZERO, false, 16)
 	# مصباح الحالة داخل قفص حماية
 	var lamp := Build.emissive(Color(1, 0.4, 0.05), 1.5)
@@ -569,27 +571,61 @@ static func safety_poster(parent: Node3D) -> void:
 
 ## مخطط الإخلاء: مخطط مبسّط للغرفة وسهم نحو باب الخروج
 static func evac_plan(parent: Node3D) -> void:
-	var w := 0.56
-	var h := 0.4
-	Build.box(parent, Vector3(w, h, 0.008), Vector3(0, 0, 0.004), _mat(Color(0.9, 0.92, 0.9), 0.9), false)
-	_frame(parent, w + 0.03, h + 0.03, 0.015, 0.018, 0.009, _mat(Color(0.12, 0.35, 0.2), 0.5, 0.2))
-	Build.box(parent, Vector3(w, 0.07, 0.002), Vector3(0, h / 2.0 - 0.035, 0.009), _mat(Color(0.12, 0.45, 0.25), 0.6), false)
-	Build.label3d(parent, "مخطط الإخلاء", Vector3(0, h / 2.0 - 0.035, 0.011), 34, Color(0.95, 0.97, 0.95),
-		Vector3.ZERO, true, 0.0011)
-	var ink := _mat(Color(0.12, 0.12, 0.15), 0.7)
-	# مخطط الغرفة
-	_frame(parent, 0.44, 0.22, 0.008, 0.002, 0.0095, ink)
-	Build.box(parent, Vector3(0.004, 0.22, 0.002), Vector3(0, -0.02, 0.0095), ink, false)
-	Build.label3d(parent, "أ", Vector3(-0.11, -0.02, 0.0105), 28, ink.albedo_color, Vector3.ZERO, true, 0.0011)
-	Build.label3d(parent, "ب", Vector3(0.11, -0.02, 0.0105), 28, ink.albedo_color, Vector3.ZERO, true, 0.0011)
-	var arrow := PackedVector2Array([Vector2(1, 0), Vector2(-0.5, 0.7), Vector2(-0.5, -0.7)])
+	var w := 0.58
+	var h := 0.42
+	var hh := 0.075
+	var yh := h / 2.0 - hh / 2.0
+	# لوحة بلاستيكية مطفية مع إطار ألمنيوم مؤكسد ومسامير — شكل لافتة سلامة حقيقية مطبوعة
+	Build.box(parent, Vector3(w, h, 0.01), Vector3(0, 0, 0.005), _mat(Color(0.86, 0.88, 0.86), 0.85), false)
+	_frame(parent, w + 0.032, h + 0.032, 0.016, 0.02, 0.011, _mat(Color(0.5, 0.52, 0.53), 0.3, 0.75))
+	_screws(parent, w + 0.016, h + 0.016, 0.022, 0.0105)
+	Build.box(parent, Vector3(w, hh, 0.003), Vector3(0, yh, 0.0105), _mat(Color(0.08, 0.42, 0.22), 0.55), false)
+	Build.label3d(parent, "مخطط الإخلاء", Vector3(0, yh + 0.005, 0.0125), 32, Color(0.97, 0.98, 0.96),
+		Vector3.ZERO, true, 0.0012, App.font_bold)
+	Build.label3d(parent, "EVACUATION PLAN", Vector3(0, yh - 0.021, 0.0125), 13, Color(0.8, 0.92, 0.84),
+		Vector3.ZERO, true, 0.0012, App.font_bold)
+	var ink := _mat(Color(0.12, 0.12, 0.15), 0.75)
+	var w2 := 0.5
+	var h2 := 0.28
+	var y2 := -0.035
+	# مخطط أرضي حقيقي: جدران خارجية + فاصل بين الغرفتين بفتحة باب واضحة بدل خط متصل
+	_frame(parent, w2, h2, 0.009, 0.002, 0.0105, ink)
+	var gap := 0.055
+	var top_h := (h2 / 2.0 - gap / 2.0)
+	Build.box(parent, Vector3(0.0035, top_h, 0.0018), Vector3(0, y2 + gap / 2.0 + top_h / 2.0, 0.0105), ink, false)
+	Build.box(parent, Vector3(0.0035, top_h, 0.0018), Vector3(0, y2 - gap / 2.0 - top_h / 2.0, 0.0105), ink, false)
+	# ورقة باب مفتوحة عند الفتحة (خط مائل يوحي بمصراع الباب)
+	Build.box(parent, Vector3(0.002, gap * 0.9, 0.0016), Vector3(-0.016, y2 - 0.01, 0.0106), ink, false,
+		Vector3(0, 0, 52))
+	Build.label3d(parent, "أ", Vector3(-w2 / 4.0, y2, 0.0115), 26, ink.albedo_color, Vector3.ZERO, true, 0.0011, App.font_bold)
+	Build.label3d(parent, "ب", Vector3(w2 / 4.0, y2, 0.0115), 26, ink.albedo_color, Vector3.ZERO, true, 0.0011, App.font_bold)
+	# فتحة خروج خضراء بحافة الجدار الأيسر (جهة الغرفة أ) + سهم عريض يوجّه نحوها
+	var exit_y := y2 + gap / 2.0 + top_h * 0.55
+	Build.box(parent, Vector3(0.014, 0.05, 0.004), Vector3(-w2 / 2.0, exit_y, 0.0115), _mat(Color(0.1, 0.68, 0.32), 0.55), false)
+	var arrow := PackedVector2Array([Vector2(1, 0), Vector2(-0.55, 0.62), Vector2(-0.2, 0), Vector2(-0.55, -0.62)])
 	var mi := MeshInstance3D.new()
-	mi.mesh = Build.poly_mesh(arrow, 0.03)
-	mi.material_override = _mat(Color(0.1, 0.65, 0.3), 0.5)
-	mi.position = Vector3(-0.16, 0.098, 0.0105)
+	mi.mesh = Build.poly_mesh(arrow, 0.034)
+	mi.material_override = _mat(Color(0.1, 0.68, 0.32), 0.5)
+	mi.position = Vector3(-w2 / 4.0, exit_y, 0.0115)
 	mi.rotation_degrees = Vector3(0, 0, 90)
 	parent.add_child(mi)
-	Build.label3d(parent, "أنتم هنا ●", Vector3(0.12, -0.15, 0.0105), 24, Color(0.7, 0.05, 0.05), Vector3.ZERO, true, 0.001)
+	Build.label3d(parent, "خروج", Vector3(-w2 / 2.0 - 0.015, exit_y - 0.045, 0.0115), 16,
+		Color(0.08, 0.42, 0.22), Vector3.ZERO, true, 0.0011, App.font_bold)
+	# علامة "أنتم هنا": قرص أحمر + نجمة صغيرة بدل نقطة نصية مسطحة
+	var here_pos := Vector3(w2 / 4.0, y2 - gap / 2.0 - top_h * 0.5, 0.012)
+	Build.cyl(parent, 0.016, 0.003, here_pos, _mat(Color(0.82, 0.08, 0.06), 0.5), Vector3(90, 0, 0), false, 20)
+	var star := PackedVector2Array()
+	for k in 10:
+		var ang := TAU * k / 10.0 - PI / 2.0
+		var rr := 0.011 if k % 2 == 0 else 0.0045
+		star.append(Vector2(cos(ang) * rr, sin(ang) * rr))
+	var sm := MeshInstance3D.new()
+	sm.mesh = Build.poly_mesh(star, 1.0)
+	sm.material_override = _mat(Color(0.98, 0.95, 0.85), 0.4)
+	sm.position = here_pos + Vector3(0, 0, 0.0006)
+	parent.add_child(sm)
+	Build.label3d(parent, "أنتم هنا", here_pos + Vector3(0.09, 0, -0.0005), 20, Color(0.7, 0.06, 0.05),
+		Vector3.ZERO, true, 0.0011, App.font_bold)
 
 
 ## رأس رشاش إطفاء في السقف (الجذر: السقف، يتدلى للأسفل)

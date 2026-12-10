@@ -469,6 +469,15 @@ static func fireplace(parent: Node3D, pos: Vector3, ceil_y: float) -> Dictionary
 	Build.box(n, Vector3(1.9, ceil_y - 1.88, 0.34), Vector3(0, 1.88 + (ceil_y - 1.88) / 2.0, 0.17), st, false)
 	Build.box(n, Vector3(1.14, 1.4, 0.03), Vector3(0, 0.72, 0.03), _m(Color(0.02, 0.018, 0.016), 1.0), false)
 	Build.box(n, Vector3(2.1, 0.04, 0.9), Vector3(0, 0.02, 0.62), st, false)
+	# كتيفتان حجريتان تحت الرف (مظهر منحوت بدل رف عائم)
+	for sx in [-1.0, 1.0]:
+		Build.box(n, Vector3(0.12, 0.12, 0.3), Vector3(sx * 0.92, 1.78, 0.25), st, false, Vector3(0, 0, 45))
+	# شبكة حديد زهر أمام الموقد (سياج واقٍ واقعي)
+	var ir := iron()
+	for k in 5:
+		Build.cyl(n, 0.011, 0.44, Vector3(-0.38 + k * 0.19, 0.265, 0.34), ir, Vector3(90, 0, 0), false, 8)
+	Build.cyl(n, 0.016, 0.84, Vector3(0, 0.045, 0.34), ir, Vector3(0, 0, 90), false, 10)
+	Build.cyl(n, 0.016, 0.84, Vector3(0, 0.485, 0.34), ir, Vector3(0, 0, 90), false, 10)
 	# حطب متفحم وجمر
 	var log_m := _m(Color(0.04, 0.03, 0.025), 0.95)
 	Build.cyl(n, 0.07, 0.8, Vector3(0, 0.1, 0.25), log_m, Vector3(0, 0, 90), false, 8)
@@ -577,11 +586,45 @@ static func grandfather_clock(parent: Node3D, pos: Vector3, yaw_deg := 0.0) -> D
 # ------------------------------------------------------------------ ألغاز: لوح حجري، علبة عرض، مفتاح، مصباح فوق بنفسجي
 
 ## لوح حجري على الأرض بحلقة متوهجة. يعيد {root, ring}
+## يرسم محيط رمز (symbol_points) كخط متوهج منقوش بدل أيقونة مسطحة مصمتة (يبدو كنقش لا كواجهة لعبة)
+static func _rune_outline(parent: Node3D, points: PackedVector2Array, scale: float, pos: Vector3, mat: Material) -> void:
+	var holder := _node(parent, pos, Vector3(-90, 0, 0))
+	var cnt := points.size()
+	for i in cnt:
+		var a: Vector2 = points[i] * scale
+		var b: Vector2 = points[(i + 1) % cnt] * scale
+		var seg := b - a
+		var ln := seg.length()
+		if ln < 0.001:
+			continue
+		var mid := (a + b) * 0.5
+		var bm := BoxMesh.new()
+		bm.size = Vector3(ln + 0.012, 0.016, 0.016)
+		var mi := MeshInstance3D.new()
+		mi.mesh = bm
+		mi.material_override = mat
+		mi.position = Vector3(mid.x, mid.y, 0)
+		mi.rotation_degrees = Vector3(0, 0, rad_to_deg(seg.angle()))
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		holder.add_child(mi)
+		var sm := SphereMesh.new()
+		sm.radius = 0.009
+		sm.height = 0.018
+		var sv := MeshInstance3D.new()
+		sv.mesh = sm
+		sv.material_override = mat
+		sv.position = Vector3(a.x, a.y, 0)
+		sv.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		holder.add_child(sv)
+
+
 static func stone_plate(parent: Node3D, pos: Vector3, glyph: int) -> Dictionary:
 	var n := _node(parent, pos)
 	var st := stone()
 	Build.box(n, Vector3(1.1, 0.02, 1.1), Vector3(0, 0.01, 0), st, false)
 	Build.box(n, Vector3(1.0, 0.032, 1.0), Vector3(0, 0.016, 0), st, false)
+	# حفرة ضحلة محفورة في الحجر يجلس فيها الرمز (نقش حقيقي لا ملصق طافٍ)
+	Build.cyl(n, 0.37, 0.008, Vector3(0, 0.029, 0), _m(Color(0.07, 0.065, 0.06), 0.85), Vector3.ZERO, false, 28)
 	var ring_m := Build.emissive(Color(1.0, 0.55, 0.15), 0.0)
 	ring_m.cull_mode = BaseMaterial3D.CULL_DISABLED
 	var tm := TorusMesh.new()
@@ -596,13 +639,7 @@ static func stone_plate(parent: Node3D, pos: Vector3, glyph: int) -> Dictionary:
 	ring.scale = Vector3(1.0, 0.2, 1.0)
 	ring.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	n.add_child(ring)
-	var gm := MeshInstance3D.new()
-	gm.mesh = Build.poly_mesh(Build.symbol_points(glyph), 0.17)
-	gm.material_override = ring_m
-	gm.position = Vector3(0, 0.0345, 0)
-	gm.rotation_degrees = Vector3(-90, 0, 0)
-	gm.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	n.add_child(gm)
+	_rune_outline(n, Build.symbol_points(glyph), 0.17, Vector3(0, 0.0345, 0), ring_m)
 	for k in 4:
 		var a := TAU * float(k) / 4.0 + PI / 4.0
 		Build.box(n, Vector3(0.05, 0.004, 0.14), Vector3(cos(a) * 0.43, 0.034, sin(a) * 0.43), ring_m, false,
@@ -685,8 +722,8 @@ static func uv_lamp() -> Dictionary:
 static func portrait_texture() -> ImageTexture:
 	if _c.has("portrait_tex"):
 		return _c["portrait_tex"]
-	var w := 160
-	var h := 208
+	var w := 224
+	var h := 288
 	var img := Image.create(w, h, false, Image.FORMAT_RGB8)
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 77
@@ -720,7 +757,11 @@ static func portrait_texture() -> ImageTexture:
 				c = Color(0.18, 0.08, 0.06)
 			if absf(fx - 0.5) < 0.008 and fy > 0.35 and fy < 0.43:
 				c = c.darkened(0.25)
-			var n := rng.randf_range(-0.03, 0.03)
+			# تظليل الحواف (لوحة زيتية قديمة) ونسيج قماش خفيف
+			var edge_d := Vector2(fx - 0.5, fy - 0.42).length()
+			c = c.darkened(clampf((edge_d - 0.3) * 1.6, 0.0, 0.45))
+			var weave := 0.012 * sin(float(x) * 1.9) * sin(float(y) * 1.9)
+			var n := rng.randf_range(-0.025, 0.025) + weave
 			img.set_pixel(x, y, Color(c.r + n, c.g + n, c.b + n))
 	img.generate_mipmaps()
 	var tex := ImageTexture.create_from_image(img)
@@ -733,12 +774,23 @@ static func portrait(parent: Node3D, pos: Vector3, yaw_deg: float, w := 0.9) -> 
 	var n := _node(parent, pos, Vector3(0, yaw_deg, 0))
 	var h := w * 1.3
 	var gold := _m(Color(0.62, 0.46, 0.18), 0.4, 0.6)
-	var canvas := _m(Color(1, 1, 1), 0.45)
+	# غير مُظلَّلة لإظهار تفاصيل الوجه كما رُسمت تماماً بلا اعتماد على إضاءة المشهد
+	# المظلمة أو توهّج قد يحرق التفاصيل (bloom) — نتيجة أكثر ثباتاً وواقعية لوحة مضاءة بوضوح
+	var canvas := StandardMaterial3D.new()
+	canvas.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	canvas.albedo_texture = portrait_texture()
-	canvas.emission_enabled = true
-	canvas.emission_texture = portrait_texture()
-	canvas.emission_energy_multiplier = 0.45
-	Build.box(n, Vector3(w, h, 0.02), Vector3(0, 0, 0.01), canvas, false)
+	# لوحة اللوحة الفعلية: Quad مسطح وليس صندوقاً رقيقاً — تغليف BoxMesh لصندوق رفيع جداً
+	# (عمق 0.02م مقابل عرض/ارتفاع ~1م) ينتج خريطة UV غير متناسبة تُظهر التكستشر كأسود تماماً.
+	var canvas_q := QuadMesh.new()
+	canvas_q.size = Vector2(w, h)
+	var canvas_mi := MeshInstance3D.new()
+	canvas_mi.mesh = canvas_q
+	canvas_mi.material_override = canvas
+	canvas_mi.position = Vector3(0, 0, 0.021)
+	canvas_mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	n.add_child(canvas_mi)
+	# دعامة خلفية رفيعة (عمق اللوحة + ظل) خلف الـ Quad
+	Build.box(n, Vector3(w, h, 0.018), Vector3(0, 0, 0.009), _m(Color(0.05, 0.04, 0.03), 0.8), false)
 	var fw := 0.07
 	Build.box(n, Vector3(w + fw * 2.0, fw, 0.06), Vector3(0, h / 2.0 + fw / 2.0, 0.03), gold, false)
 	Build.box(n, Vector3(w + fw * 2.0, fw, 0.06), Vector3(0, -h / 2.0 - fw / 2.0, 0.03), gold, false)
@@ -843,16 +895,28 @@ static func banker_lamp(parent: Node3D, pos: Vector3) -> Vector3:
 	var br := brass()
 	Build.cyl(n, 0.09, 0.02, Vector3(0, 0.01, 0), br, Vector3.ZERO, false, 16)
 	Build.cyl(n, 0.012, 0.3, Vector3(0, 0.17, 0), br, Vector3.ZERO, false, 8)
-	var shade := _m(Color(0.1, 0.45, 0.25, 0.85), 0.2)
+	# مظلة قبابية مخروطية (الشكل الحقيقي لمصباح المكتب الأخضر) بدل صندوق مسطح
+	var shade := _m(Color(0.1, 0.45, 0.25, 0.88), 0.2)
 	shade.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	shade.emission_enabled = true
 	shade.emission = Color(0.2, 0.9, 0.45)
 	shade.emission_energy_multiplier = 0.35
-	var sh := Build.box(n, Vector3(0.34, 0.07, 0.16), Vector3(0, 0.33, 0), shade, false)
+	var cm := CylinderMesh.new()
+	cm.top_radius = 0.07
+	cm.bottom_radius = 0.145
+	cm.height = 0.11
+	cm.radial_segments = 22
+	var sh := MeshInstance3D.new()
+	sh.mesh = cm
+	sh.material_override = shade
+	sh.position = Vector3(0, 0.335, 0)
 	sh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	Build.box(n, Vector3(0.34, 0.012, 0.16), Vector3(0, 0.3, 0), br, false)
-	Build.glow_sprite(n, Vector3(0, 0.29, 0), 0.3, Color(1.0, 0.8, 0.45, 0.35))
-	return pos + Vector3(0, 0.29, 0)
+	n.add_child(sh)
+	Build.cyl(n, 0.147, 0.01, Vector3(0, 0.282, 0), br, Vector3.ZERO, false, 22)
+	Build.cyl(n, 0.07, 0.01, Vector3(0, 0.39, 0), br, Vector3.ZERO, false, 22)
+	Build.sphere(n, 0.016, Vector3(0, 0.4, 0), br)
+	Build.glow_sprite(n, Vector3(0, 0.3, 0), 0.3, Color(1.0, 0.8, 0.45, 0.35))
+	return pos + Vector3(0, 0.3, 0)
 
 
 ## بابان ثقيلان من الخشب والحديد (مغلقان). الأصل عند منتصف عتبة الأرض، +Z نحو الغرفة.
