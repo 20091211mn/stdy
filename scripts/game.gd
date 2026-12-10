@@ -1534,7 +1534,10 @@ func _build_decor() -> void:
 	# سلة مهملات ومعدات مختبر
 	if not Build.model(self, "trash", Vector3(-0.6, 0, 3.6), 0.0, Vector3(0.4, 0.55, 0.4), true):
 		Build.cyl(self, 0.16, 0.42, Vector3(-0.6, 0.21, 3.6), dark, Vector3.ZERO, true)
-	Build.model(self, "extinguisher", Vector3(5.6, 0, 2.3), 0.0, Vector3(0.25, 0.6, 0.25), true)
+	# طفاية الحريق: مثبّتة على الجدار في حاملة معدنية حمراء، وليست ملقاة على الأرض
+	var ext_y := 0.85
+	Build.box(self, Vector3(0.3, 0.5, 0.02), Vector3(5.975, ext_y + 0.15, 2.3), Build.mat("red_plastic"), false)
+	Build.model(self, "extinguisher", Vector3(5.85, ext_y, 2.3), 0.0, Vector3(0.25, 0.6, 0.25), true)
 	Build.model(self, "cart", Vector3(5.1, 0, -3.4), 90.0, Vector3(0.9, 0.9, 0.5), true)
 	_cardboard(Vector3(1.0, 0.18, 3.55), Vector3(0.5, 0.36, 0.4))
 	_cardboard(Vector3(1.05, 0.48, 3.55), Vector3(0.36, 0.24, 0.3))

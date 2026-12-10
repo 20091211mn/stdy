@@ -310,9 +310,12 @@ func _setup_font() -> void:
 			font_bold = bold
 		else:
 			font_bold = reg
-	font_sign = _decor_font("BlakaInk.ttf", font_bold)
 	font_hand = _decor_font("ArefRuqaa.ttf", font)
 	font_hand_ink = _decor_font("ArefRuqaaInk-Bold.ttf", font_bold)
+	# ملاحظة: BlakaInk.ttf خط لاتيني فقط؛ استخدامه كخط أساسي للعربي يكسر تشكيل الحروف
+	# (الوصل بين الحروف) رغم وجود خط احتياطي صحيح، فتظهر اللافتات بحروف مفككة.
+	# لذلك نستخدم خط Aref Ruqaa Ink العربي الحقيقي بدل ذلك لنص اللافتات الدرامي.
+	font_sign = font_hand_ink
 	theme = Theme.new()
 	theme.default_font = font
 	theme.default_font_size = 24
@@ -321,7 +324,7 @@ func _setup_font() -> void:
 
 
 const ACCENT := Color(0.78, 0.2, 0.16)
-const GOLD := Color(0.93, 0.91, 0.87)
+const GOLD := Color(0.78, 0.6, 0.27)
 const PANEL := Color(0.04, 0.045, 0.05, 0.88)
 
 var title_font: FontVariation

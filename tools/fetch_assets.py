@@ -40,7 +40,9 @@ MODELS = {
     "teaset": ["tea_set_01"],
     "magnifier": ["magnifying_glass_01"],
     "encyclopedia": ["book_encyclopedia_set_01", "decorative_book_set_01"],
-    "oillamp": ["vintage_oil_lamp"],
+    # oillamp: مُزال مؤقتاً — ملف vintage_oil_lamp.gltf من Poly Haven يُسقط Godot 4.7.2
+    # بانهيار (segfault) أثناء load() في كل مرة (مُتكرر، ليس عطلاً عابراً بالشبكة)؛
+    # البديل: لا يُعرض مجسّم للمصباح الزيتي إطلاقاً (مجرد غياب عنصر صغير، لا كسر للمشهد).
 }
 
 # شخصيات بشرية واقعية (أفاتارات مبنية من صور حقيقية). تُحمَّل أثناء البناء ولا تُرفع إلى المستودع.
