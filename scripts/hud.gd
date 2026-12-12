@@ -16,6 +16,10 @@ var _intercom_time := 0.0
 var _intercom_dot: Label
 var _wave
 var _say_prog := 0.0
+var _say_clean_text := ""
+var _glitch_next := 1.0
+var _glitch_hold := 0.0
+const GLITCH_CH := ["▓", "░", "¤", "×", "‡", "§"]
 var _held: Label
 var _tip: Label
 var _tip_time := 0.0
@@ -51,7 +55,7 @@ class WaveStrip extends Control:
 		var w := size.x / n
 		for i in n:
 			var h := maxf(2.0, _bars[i] * size.y)
-			draw_rect(Rect2(i * w + w * 0.3, (size.y - h) * 0.5, w * 0.4, h), Color(0.4, 0.82, 0.95, 0.85))
+			draw_rect(Rect2(i * w + w * 0.3, (size.y - h) * 0.5, w * 0.4, h), Color(0.75, 0.22, 0.14, 0.85))
 
 
 ## مؤشر قوة الإشارة (4 أعمدة)
@@ -153,10 +157,10 @@ func _ready() -> void:
 
 	_intercom = PanelContainer.new()
 	var sb := StyleBoxFlat.new()
-	sb.bg_color = Color(0.035, 0.045, 0.055, 0.9)
-	sb.border_color = Color(0.3, 0.34, 0.38, 0.9)
+	sb.bg_color = Color(0.022, 0.018, 0.018, 0.93)
+	sb.border_color = Color(0.4, 0.12, 0.1, 0.85)
 	sb.set_border_width_all(1)
-	sb.set_corner_radius_all(3)
+	sb.set_corner_radius_all(2)
 	sb.content_margin_left = 16
 	sb.content_margin_right = 16
 	sb.content_margin_top = 10
@@ -188,7 +192,7 @@ func _ready() -> void:
 	var title := Label.new()
 	title.text = "المشرف  ·  بث داخلي"
 	title.add_theme_font_size_override("font_size", 17)
-	title.add_theme_color_override("font_color", Color(0.62, 0.68, 0.74))
+	title.add_theme_color_override("font_color", Color(0.58, 0.5, 0.46))
 	head.add_child(title)
 	var spacer := Control.new()
 	spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -208,7 +212,7 @@ func _ready() -> void:
 	_intercom_label = Label.new()
 	_intercom_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_intercom_label.add_theme_font_size_override("font_size", 23)
-	_intercom_label.add_theme_color_override("font_color", Color(0.92, 0.97, 1.0))
+	_intercom_label.add_theme_color_override("font_color", Color(0.86, 0.82, 0.74))
 	vb.add_child(_intercom_label)
 	_wave = WaveStrip.new()
 	vb.add_child(_wave)
@@ -332,9 +336,12 @@ func say(text: String) -> void:
 
 func _show_say(text: String) -> void:
 	_intercom_label.text = text
+	_say_clean_text = text
 	_intercom_label.visible_characters = 0
 	_say_prog = 0.0
 	_intercom_time = 3.5 + text.length() * 0.085
+	_glitch_next = randf_range(0.6, 1.4)
+	_glitch_hold = 0.0
 	App.sfx("static", -8.0)
 
 
@@ -347,15 +354,39 @@ func _process(delta: float) -> void:
 	if _intercom_time > 0.0:
 		_intercom_time -= delta
 		_intercom.modulate.a = lerpf(_intercom.modulate.a, 1.0, delta * 6.0)
-		var total := _intercom_label.text.length()
+		# انقطاع إشارة خاطف وعشوائي — بث متقطّع لا لوحة ثابتة نظيفة
+		if randf() < 0.012:
+			_intercom.modulate.a = maxf(0.25, _intercom.modulate.a - 0.55)
+		var total := _say_clean_text.length()
 		_say_prog += delta * 38.0
 		var typing := _say_prog < total
 		_intercom_label.visible_characters = int(_say_prog) if typing else -1
 		_wave.level = 1.0 if typing else 0.0
-		_intercom_dot.modulate.a = 1.0 if int(Time.get_ticks_msec() / 450) % 2 == 0 else 0.35
+		# وميض غير منتظم لمؤشر البث (نبضتان متداخلتان) بدل نبضة ساعة ثابتة مطمئنة
+		var ms := Time.get_ticks_msec()
+		var blink := sin(ms / 230.0) + sin(ms / 71.0) * 0.4
+		_intercom_dot.modulate.a = 1.0 if blink > -0.1 else 0.25
+		# تشويش حرفي خاطف في النص بعد اكتمال الكتابة، كأن البث يتقطّع للحظة ثم يعود
+		if typing:
+			_glitch_hold = 0.0
+		elif _glitch_hold > 0.0:
+			_glitch_hold -= delta
+			if _glitch_hold <= 0.0:
+				_intercom_label.text = _say_clean_text
+		else:
+			_glitch_next -= delta
+			if _glitch_next <= 0.0:
+				_glitch_next = randf_range(0.8, 2.1)
+				if _say_clean_text.length() > 3:
+					var idx := randi() % _say_clean_text.length()
+					var ch: String = GLITCH_CH[randi() % GLITCH_CH.size()]
+					_intercom_label.text = _say_clean_text.substr(0, idx) + ch + _say_clean_text.substr(idx + 1)
+					_glitch_hold = 0.09
 	else:
 		_intercom.modulate.a = lerpf(_intercom.modulate.a, 0.0, delta * 3.0)
 		_wave.level = 0.0
+		if _intercom_label.text != _say_clean_text:
+			_intercom_label.text = _say_clean_text
 		if not _say_queue.is_empty():
 			_show_say(_say_queue.pop_front())
 	if _tip_time > 0.0:

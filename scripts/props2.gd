@@ -152,9 +152,16 @@ static func glass() -> StandardMaterial3D:
 		return _c["glass"]
 	var m := StandardMaterial3D.new()
 	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	m.albedo_color = Color(0.8, 0.9, 0.95, 0.13)
-	m.roughness = 0.05
+	m.albedo_color = Color(0.74, 0.86, 0.88, 0.17)
+	m.roughness = 0.04
 	m.metallic_specular = 0.9
+	# لمعان حوافّ (Fresnel) وطبقة لمعة إضافية فوق السطح — زجاج حقيقي لا بلاستيك شفاف مسطّح
+	m.rim_enabled = true
+	m.rim = 0.55
+	m.rim_tint = 0.85
+	m.clearcoat_enabled = true
+	m.clearcoat = 1.0
+	m.clearcoat_roughness = 0.03
 	m.cull_mode = BaseMaterial3D.CULL_DISABLED
 	_c["glass"] = m
 	return m
@@ -487,23 +494,37 @@ static func fireplace(parent: Node3D, pos: Vector3, ceil_y: float) -> Dictionary
 		var e := Build.sphere(n, 0.045, Vector3(-0.32 + float(k) * 0.11, 0.045, 0.22 + float(k % 3) * 0.05), ember)
 		e.scale = Vector3(1.0, 0.45, 0.8)
 		e.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	# ألسنة لهب متراقصة (كرات مستطيلة متوهجة) وهالة خلفها
-	var fire_a := Build.emissive(Color(1.0, 0.42, 0.08), 3.2)
+	# ألسنة لهب متراقصة: قاعدة برتقالية كبيرة + لُب أصفر-أبيض ساطع لكل لسان، بتمايل أفقي وميل عضوي
+	var fire_a := Build.emissive(Color(0.95, 0.34, 0.04), 2.8)
 	fire_a.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	var fire_b := Build.emissive(Color(1.0, 0.82, 0.38), 4.0)
-	fire_b.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	var fire_core := Build.emissive(Color(1.0, 0.86, 0.42), 4.6)
+	fire_core.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	var fire_tip := Build.emissive(Color(1.0, 0.95, 0.75), 3.4)
+	fire_tip.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	var flames: Array = []
-	var spec := [[-0.26, 0.2, 0.45], [-0.08, 0.24, 0.62], [0.12, 0.22, 0.55], [0.3, 0.19, 0.4], [0.0, 0.25, 0.3]]
+	var spec := [[-0.3, 0.19, 0.5], [-0.17, 0.22, 0.68], [-0.02, 0.2, 0.58], [0.1, 0.23, 0.72],
+		[0.24, 0.2, 0.52], [0.34, 0.16, 0.38], [-0.08, 0.15, 0.34], [0.17, 0.14, 0.3]]
+
+	var add_flame := func(sp: Array, mat: StandardMaterial3D, base_pos: Vector3, w_mul: float, h_mul: float, ph_off: float) -> MeshInstance3D:
+		var f := Build.sphere(n, 0.1, base_pos, mat)
+		f.scale = Vector3(float(sp[1]) * w_mul, float(sp[2]) * h_mul, 0.8 * w_mul / 4.0)
+		f.set_meta("bs", f.scale)
+		f.set_meta("bp", base_pos)
+		f.set_meta("ph", float(sp[0]) * 7.0 + ph_off)
+		f.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		return f
 	for k in spec.size():
 		var sp: Array = spec[k]
-		var inner := k == 4
-		var f := Build.sphere(n, 0.1, Vector3(float(sp[0]), 0.16 + float(sp[2]) * 0.5, 0.24), fire_b if inner else fire_a)
-		f.scale = Vector3(float(sp[1]) * 4.0, float(sp[2]) * 5.0, 0.8)
-		f.set_meta("bs", f.scale)
-		f.set_meta("ph", float(k) * 1.7)
-		f.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		flames.append(f)
-	Build.glow_sprite(n, Vector3(0, 0.45, 0.2), 1.5, Color(1.0, 0.5, 0.15, 0.55))
+		var base_pos := Vector3(float(sp[0]), 0.14 + float(sp[2]) * 0.46, 0.24 + (0.03 if k % 2 == 0 else -0.02))
+		# القاعدة البرتقالية العريضة
+		flames.append(add_flame.call(sp, fire_a, base_pos, 4.0, 5.0, float(k) * 1.7))
+		# لُب داخلي أسطع وأصغر وأعلى قليلاً لكل لسان، وطرف شديد السطوع لبعضها
+		var core_pos: Vector3 = base_pos + Vector3(0, float(sp[2]) * 0.16, 0.012)
+		flames.append(add_flame.call(sp, fire_core, core_pos, 2.1, 3.0, float(k) * 1.7 + 0.9))
+		if k % 2 == 0:
+			var tip_pos: Vector3 = base_pos + Vector3(0, float(sp[2]) * 0.32, 0.02)
+			flames.append(add_flame.call(sp, fire_tip, tip_pos, 1.1, 1.6, float(k) * 1.7 + 1.6))
+	Build.glow_sprite(n, Vector3(0, 0.45, 0.2), 1.7, Color(1.0, 0.5, 0.15, 0.55))
 	# فتحة الأسود على الأرضية أمام المدفأة
 	Build.stain(n, Vector3(0, 0.045, 0.7), Vector2(1.6, 0.9), Vector3(-90, 0, 0), Color(0.0, 0.0, 0.0, 0.5))
 	return {"node": n, "ember": ember, "fire": flames}
@@ -623,15 +644,26 @@ static func stone_plate(parent: Node3D, pos: Vector3, glyph: int) -> Dictionary:
 	var st := stone()
 	Build.box(n, Vector3(1.1, 0.02, 1.1), Vector3(0, 0.01, 0), st, false)
 	Build.box(n, Vector3(1.0, 0.032, 1.0), Vector3(0, 0.016, 0), st, false)
-	# حفرة ضحلة محفورة في الحجر يجلس فيها الرمز (نقش حقيقي لا ملصق طافٍ)
-	Build.cyl(n, 0.37, 0.008, Vector3(0, 0.029, 0), _m(Color(0.07, 0.065, 0.06), 0.85), Vector3.ZERO, false, 28)
+	# حفرة ضحلة محفورة في الحجر يجلس فيها الرمز (نقش حجري حقيقي خشن، لا قرص معدني لامع)
+	var dish_m := _m(Color(0.065, 0.06, 0.055), 0.05)
+	dish_m.roughness = 0.92
+	Build.cyl(n, 0.37, 0.008, Vector3(0, 0.029, 0), dish_m, Vector3.ZERO, false, 28)
+	# تشققات وتآكل حجري قديم حول الحفرة
+	var crack_m := _m(Color(0.03, 0.028, 0.025), 0.9)
+	var crng := RandomNumberGenerator.new()
+	crng.seed = glyph * 97 + 11
+	for k in 5:
+		var ca := TAU * float(k) / 5.0 + crng.randf_range(-0.3, 0.3)
+		var cr := crng.randf_range(0.4, 0.49)
+		Build.box(n, Vector3(0.012, 0.003, crng.randf_range(0.1, 0.22)), Vector3(cos(ca) * cr, 0.0205, sin(ca) * cr),
+			crack_m, false, Vector3(0, -rad_to_deg(ca), 0))
 	var ring_m := Build.emissive(Color(1.0, 0.55, 0.15), 0.0)
 	ring_m.cull_mode = BaseMaterial3D.CULL_DISABLED
 	var tm := TorusMesh.new()
 	tm.inner_radius = 0.3
 	tm.outer_radius = 0.35
 	tm.rings = 32
-	tm.ring_segments = 6
+	tm.ring_segments = 12
 	var ring := MeshInstance3D.new()
 	ring.mesh = tm
 	ring.material_override = ring_m
@@ -644,7 +676,15 @@ static func stone_plate(parent: Node3D, pos: Vector3, glyph: int) -> Dictionary:
 		var a := TAU * float(k) / 4.0 + PI / 4.0
 		Build.box(n, Vector3(0.05, 0.004, 0.14), Vector3(cos(a) * 0.43, 0.034, sin(a) * 0.43), ring_m, false,
 			Vector3(0, -rad_to_deg(a), 0))
-	return {"root": n, "ring": ring_m}
+	# كسور حجرية تقطع الحلقة في نقاط عشوائية: دائرة أثر قديم بالية، لا حلقة واجهة لعبة ناعمة
+	for k in 7:
+		var ba := TAU * float(k) / 7.0 + crng.randf_range(-0.12, 0.12)
+		Build.box(n, Vector3(0.1, 0.012, 0.03), Vector3(cos(ba) * 0.325, 0.036, sin(ba) * 0.325), dish_m, false,
+			Vector3(0, -rad_to_deg(ba), 0))
+	# توهّج أرضي ناعم ينبثق من الحجر عند التفعيل، بدل الحلقة المسطحة وحدها
+	var halo := Build.glow_sprite(n, Vector3(0, 0.05, 0), 1.3, Color(1.0, 0.55, 0.18, 0.0))
+	var halo_mat := halo.material_override as StandardMaterial3D
+	return {"root": n, "ring": ring_m, "halo_mat": halo_mat}
 
 
 ## علبة عرض زجاجية على قاعدة، يرتفع غطاؤها. يعيد {root, lid, lid_body, key_pos}
@@ -672,24 +712,33 @@ static func display_case(parent: Node3D, pos: Vector3) -> Dictionary:
 	return {"root": n, "lid": lid, "lid_body": lid_body, "key_pos": pos + Vector3(0, 0.99, 0)}
 
 
-## مفتاح نحاسي قديم (الأصل عند منتصفه، رأسه نحو -X)
+## مفتاح نحاسي قديم عتيق (الأصل عند منتصفه، رأسه نحو -X): سبيكة باتينا داكنة وأسنان أكثر تفصيلاً
 static func brass_key() -> Node3D:
 	var k := Node3D.new()
-	var br := brass()
+	# نحاس عتيق داكن قليلاً عن نحاس المقابض اللامع — مفتاح قديم مستعمل لا إكسسوار جديد
+	var br := _m(Color(0.62, 0.46, 0.22), 0.35, 0.85)
+	var br_dark := _m(Color(0.38, 0.27, 0.13), 0.55, 0.65)
 	var bow := TorusMesh.new()
-	bow.inner_radius = 0.02
-	bow.outer_radius = 0.036
+	bow.inner_radius = 0.019
+	bow.outer_radius = 0.037
 	bow.rings = 16
-	bow.ring_segments = 6
+	bow.ring_segments = 8
 	var bm := MeshInstance3D.new()
 	bm.mesh = bow
 	bm.material_override = br
 	bm.position = Vector3(-0.075, 0, 0)
 	bm.rotation_degrees = Vector3(90, 0, 0)
 	k.add_child(bm)
+	# زخرفة صغيرة داكنة في مركز الحلقة (ملمح مفاتيح عتيقة مزخرفة)
+	Build.cyl(k, 0.012, 0.004, Vector3(-0.075, 0, 0.002), br_dark, Vector3(90, 0, 0), false, 6)
 	Build.cyl(k, 0.007, 0.13, Vector3(0.0, 0, 0), br, Vector3(0, 0, 90), false, 8)
-	Build.box(k, Vector3(0.018, 0.03, 0.006), Vector3(0.055, -0.015, 0), br, false)
-	Build.box(k, Vector3(0.014, 0.022, 0.006), Vector3(0.036, -0.011, 0), br, false)
+	# طوق فاصل بين الساق والأسنان
+	Build.cyl(k, 0.011, 0.012, Vector3(0.028, 0, 0), br_dark, Vector3(0, 0, 90), false, 8)
+	# أسنان أكثر تدرّجاً وعمقاً — شكل مفتاح قفل حقيقي لا نتوءين بسيطين
+	Build.box(k, Vector3(0.02, 0.034, 0.007), Vector3(0.05, -0.017, 0), br, false)
+	Build.box(k, Vector3(0.016, 0.024, 0.007), Vector3(0.033, -0.012, 0), br, false)
+	Build.box(k, Vector3(0.012, 0.015, 0.007), Vector3(0.017, -0.0075, 0), br_dark, false)
+	Build.box(k, Vector3(0.008, 0.009, 0.007), Vector3(0.062, -0.0045, 0), br_dark, false)
 	return k
 
 
@@ -727,36 +776,77 @@ static func portrait_texture() -> ImageTexture:
 	var img := Image.create(w, h, false, Image.FORMAT_RGB8)
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 77
+	# شقوق لوحة زيتية قديمة متفرعة (خطوط عشوائية مُقطَّعة مُحسَبة مسبقاً لتسريع الفحص)
+	var crack_segs: Array = []
+	for _i in 7:
+		var cur := Vector2(rng.randf_range(0.1, 0.9), rng.randf_range(0.06, 0.95))
+		var ang := rng.randf_range(0.0, TAU)
+		for _s in 4:
+			ang += rng.randf_range(-0.85, 0.85)
+			var nxt: Vector2 = cur + Vector2(cos(ang), sin(ang) * 1.25) * rng.randf_range(0.025, 0.055)
+			var sv: Vector2 = nxt - cur
+			crack_segs.append([cur, sv, sv.length_squared()])
+			cur = nxt
+	const CRACK_R2 := 0.0022 * 0.0022
 	for y in h:
 		for x in w:
 			var fx := float(x) / float(w)
 			var fy := float(y) / float(h)
-			var c := Color(0.15, 0.115, 0.07).lerp(Color(0.04, 0.04, 0.035), fy)
+			var p := Vector2(fx, fy)
+			# عدم تناظر خفيف في نصف الوجه الأيمن — ملمح "غير سليم" مقلق دون أن يكون كرتونياً
+			var fxa := fx + (fy - 0.3) * 0.022 if fx > 0.5 else fx
+			var c := Color(0.12, 0.095, 0.06).lerp(Color(0.03, 0.03, 0.03), fy)
 			if fy > 0.62 and absf(fx - 0.5) < 0.12 + (fy - 0.62) * 0.9:
-				c = Color(0.03, 0.03, 0.035)
+				c = Color(0.02, 0.02, 0.025)
 			if fy > 0.6 and fy < 0.69 and absf(fx - 0.5) < 0.085:
-				c = Color(0.7, 0.68, 0.6)
-			var hx := (fx - 0.5) / 0.17
+				c = Color(0.6, 0.57, 0.5)
+			var hx := (fxa - 0.5) / 0.17
 			var hy := (fy - 0.37) / 0.23
 			var hd := hx * hx + hy * hy
 			if hd < 1.0:
 				var shade := clampf(1.0 - hd, 0.0, 1.0)
-				c = Color(0.46, 0.38, 0.3).lerp(Color(0.74, 0.64, 0.52), shade * 0.8 + (0.5 - fx) * 0.35)
+				# بشرة شاحبة مريضة رمادية-خضراء بدل اللون الدافئ الصحي
+				c = Color(0.3, 0.32, 0.27).lerp(Color(0.56, 0.54, 0.45), shade * 0.75 + (0.5 - fx) * 0.3)
 				if fy < 0.25:
-					c = Color(0.06, 0.05, 0.04)
+					c = Color(0.045, 0.04, 0.035)
+				# تجاويف خدّين غائرة
+				if Vector2(fxa - 0.37, fy - 0.47).length() < 0.095 or Vector2(fxa - 0.63, fy - 0.47).length() < 0.095:
+					c = c.darkened(0.32)
 			for ex: float in [0.435, 0.565]:
-				var dx := (fx - ex) / 0.036
+				var dx := (fxa - ex) / 0.036
 				var dy := (fy - 0.345) / 0.021
 				if dx * dx + dy * dy < 1.0:
-					c = Color(0.84, 0.82, 0.72)
-				var sx := (fx - ex) / 0.045
-				var sy := (fy - 0.325) / 0.014
+					# بياض عين مُصفرّ مُتعب، مع عروق دم خفيفة عشوائية
+					c = Color(0.7, 0.66, 0.52)
+					if rng.randf() < 0.12:
+						c = c.lerp(Color(0.5, 0.07, 0.05), 0.45)
+				# محجر غائر وداكن جداً حول العين — أهمّ ملمح الرعب في الوجه
+				var sx := (fxa - ex) / 0.054
+				var sy := (fy - 0.321) / 0.021
 				if sx * sx + sy * sy < 1.0:
-					c = Color(0.12, 0.09, 0.06)
-			if absf(fy - 0.46) < 0.006 and absf(fx - 0.5) < 0.05:
-				c = Color(0.18, 0.08, 0.06)
-			if absf(fx - 0.5) < 0.008 and fy > 0.35 and fy < 0.43:
-				c = c.darkened(0.25)
+					c = Color(0.045, 0.032, 0.028)
+				# ظل كيس تحت العين
+				var ux := (fxa - ex) / 0.05
+				var uy := (fy - 0.366) / 0.013
+				if ux * ux + uy * uy < 1.0:
+					c = c.darkened(0.35)
+			# فم مشدود صارم، مائل قليلاً وغير متناظر
+			var mouth_y := 0.465 + (fxa - 0.5) * 0.06
+			if absf(fy - mouth_y) < 0.007 and absf(fxa - 0.5) < 0.055:
+				c = Color(0.1, 0.045, 0.035)
+			if absf(fxa - 0.5) < 0.008 and fy > 0.35 and fy < 0.43:
+				c = c.darkened(0.3)
+			# خطوط شقوق اللوحة
+			for seg: Array in crack_segs:
+				var a: Vector2 = seg[0]
+				var sv: Vector2 = seg[1]
+				var len2: float = seg[2]
+				if len2 < 0.00001:
+					continue
+				var t := clampf((p - a).dot(sv) / len2, 0.0, 1.0)
+				if p.distance_squared_to(a + sv * t) < CRACK_R2:
+					c = c.darkened(0.55)
+					break
 			# تظليل الحواف (لوحة زيتية قديمة) ونسيج قماش خفيف
 			var edge_d := Vector2(fx - 0.5, fy - 0.42).length()
 			c = c.darkened(clampf((edge_d - 0.3) * 1.6, 0.0, 0.45))
