@@ -663,6 +663,18 @@ func _build_exit_door() -> void:
 	door_body.set_meta("iid", "exit")
 	door_body.collision_layer = 3
 	var z0 := 0.032
+	# تقادم واقعي: صدأ متسرّب من الحواف وبقع اتساخ، لا طلاء جديد مثالي
+	var rust := StandardMaterial3D.new()
+	rust.albedo_color = Color(0.32, 0.15, 0.06)
+	rust.roughness = 0.92
+	var drng := RandomNumberGenerator.new()
+	drng.seed = 311
+	for k in 6:
+		Build.box(_exit_pivot, Vector3(drng.randf_range(0.025, 0.06), drng.randf_range(0.05, 0.15), 0.003),
+			Vector3(drng.randf_range(0.12, 0.98), drng.randf_range(0.15, 2.0), z0 + 0.002), rust, false,
+			Vector3(0, 0, drng.randf_range(-12, 12)))
+	Build.stain(_exit_pivot, Vector3(0.55, 0.22, z0 + 0.0025), Vector2(0.9, 0.55), Vector3.ZERO, Color(0.04, 0.03, 0.02, 0.35))
+	Build.stain(_exit_pivot, Vector3(0.82, 1.4, z0 + 0.0025), Vector2(0.3, 0.6), Vector3.ZERO, Color(0.06, 0.04, 0.03, 0.22))
 	# حشوة غائرة سفلية
 	var panel := StandardMaterial3D.new()
 	panel.albedo_color = Color(0.27, 0.39, 0.3)
@@ -1050,6 +1062,14 @@ func _build_door2() -> void:
 	var lb: StaticBody3D = leaf.get_child(0)
 	lb.set_meta("iid", "door2")
 	lb.collision_layer = 3
+	# تقادم إضافي: بقع رطوبة وتسرّب صدأ حول المفصلات والحافة السفلية
+	var drng2 := RandomNumberGenerator.new()
+	drng2.seed = 707
+	for k in 5:
+		Build.box(_door2_pivot, Vector3(drng2.randf_range(0.02, 0.05), drng2.randf_range(0.08, 0.2), 0.003),
+			Vector3(-0.08 - drng2.randf_range(0.0, 0.3), drng2.randf_range(0.1, 1.9), 0.054), rust, false,
+			Vector3(0, 0, drng2.randf_range(-10, 10)))
+	Build.stain(_door2_pivot, Vector3(-0.49, 0.3, 0.054), Vector2(0.8, 0.5), Vector3.ZERO, Color(0.03, 0.025, 0.02, 0.4))
 	var c := Node3D.new()
 	c.position = Vector3(-0.49, 1.0, 0.052)
 	_door2_pivot.add_child(c)
@@ -1292,38 +1312,50 @@ func _build_puzzles() -> void:
 	_fb = Props.fuse_box(fb)
 	Build.interact_body(fb, "fusebox", Vector3(0.5, 0.66, 0.12), Vector3(0, 0, 0.06))
 	_fuse_spots["box"] = Transform3D(fb.global_transform.basis, fb.to_global(_fb["slot"]))
+	# صندوق كهرباء قديم إضافي (مُجسّم حقيقي من مصدر خارجي CC0) أسفل اللوحة الرئيسية — تعزيز الطابع
+	# الكهربائي للجدار بصرياً دون المساس بالصندوق التفاعلي نفسه (مفاتيحه وبابه جزء من اللغز)
+	Build.model(_wall_root(Vector3(5.99, 0.62, -2.35), -90), "fusebox_old", Vector3.ZERO, 0, Vector3(0.38, 0.46, 0.16))
 	# قناة وكابل من اللوحة إلى السقف
 	Build.cyl(self, 0.022, 1.2, Vector3(5.93, 2.4, -1.82), Build.mat("metal"), Vector3.ZERO, false, 12)
 	Build.cyl(self, 0.016, 1.2, Vector3(5.93, 2.4, -2.18), Build.mat("rubber"), Vector3.ZERO, false, 8)
 
-	# --- لوحة الرموز (الجدار الشمالي، الجهة ب)
+	# --- لوحة الرموز (الجدار الشمالي، الجهة ب): صفيحة تركيب صناعية + إطار وبراغي حقيقية
 	var kp := _wall_root(Vector3(3.6, 1.38, -3.995), 0)
-	Build.box(kp, Vector3(0.44, 0.6, 0.05), Vector3(0, 0, 0.025), dark, false)
-	Build.box(kp, Vector3(0.36, 0.08, 0.01), Vector3(0, 0.21, 0.052), Build.emissive(Color(0.02, 0.03, 0.02), 0.1), false)
-	_key_sym_mat = Build.emissive(Color(0.3, 0.95, 1.0), 0.15)
+	# صفيحة تركيب معدنية خلفية أعرض قليلاً، ثم اللوحة الداكنة فوقها (مظهر "مُركّب" لا "طافٍ")
+	Build.box(kp, Vector3(0.48, 0.64, 0.016), Vector3(0, 0, 0.008), Build.mat("metal_dark"), false)
+	Build.box(kp, Vector3(0.44, 0.6, 0.04), Vector3(0, 0, 0.036), dark, false)
+	Props._screws(kp, 0.48, 0.64, 0.028, 0.017)
+	Build.stain(kp, Vector3(0, -0.34, 0.0165), Vector2(0.42, 0.3), Vector3.ZERO, Color(0.02, 0.015, 0.01, 0.38))
+	Build.box(kp, Vector3(0.36, 0.08, 0.01), Vector3(0, 0.21, 0.062), Build.emissive(Color(0.02, 0.03, 0.02), 0.1), false)
+	# توهّج العلامات كهرمانيّ خافت كالأزرار الصناعية الحقيقية، لا نيون أزرق صناعي
+	_key_sym_mat = Build.emissive(Color(0.95, 0.56, 0.14), 0.22)
 	_key_sym_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
 	for i in 4:
 		var led := Build.emissive(Color(0.1, 0.05, 0.0), 2.5)
-		Build.sphere(kp, 0.014, Vector3(-0.105 + i * 0.07, 0.21, 0.06), led)
+		Build.sphere(kp, 0.014, Vector3(-0.105 + i * 0.07, 0.21, 0.07), led)
 		_leds.append(led)
 	var cap_mat := StandardMaterial3D.new()
-	cap_mat.albedo_color = Color(0.1, 0.105, 0.115)
-	cap_mat.roughness = 0.4
-	cap_mat.metallic = 0.25
+	cap_mat.albedo_color = Color(0.045, 0.047, 0.05)
+	cap_mat.roughness = 0.78
+	cap_mat.metallic = 0.0
+	var face_mat := StandardMaterial3D.new()
+	face_mat.albedo_color = Color(0.11, 0.115, 0.12)
+	face_mat.roughness = 0.55
+	face_mat.metallic = 0.08
 	for i in 6:
 		var col := i % 3
 		var row := i / 3
-		var pos := Vector3(-0.12 + col * 0.12, 0.04 - row * 0.15, 0.05)
-		# إطار معدني بارز ثم غطاء الزر الذي يغوص ويعود عند الضغط
+		var pos := Vector3(-0.12 + col * 0.12, 0.04 - row * 0.15, 0.06)
+		# إطار معدني بارز ثم غطاء الزر المطاطي الذي يغوص ويعود عند الضغط
 		var bez := Node3D.new()
 		bez.position = pos
 		kp.add_child(bez)
-		Props._frame(bez, 0.118, 0.118, 0.008, 0.012, 0.006, Build.mat("metal"))
+		Props._frame(bez, 0.118, 0.118, 0.008, 0.014, 0.007, Build.mat("metal"))
 		var cap := Node3D.new()
 		cap.position = pos
 		kp.add_child(cap)
 		Build.box(cap, Vector3(0.098, 0.098, 0.03), Vector3(0, 0, 0.015), cap_mat, false)
-		Build.box(cap, Vector3(0.084, 0.084, 0.004), Vector3(0, 0, 0.031), Build.mat("plastic"), false)
+		Build.box(cap, Vector3(0.08, 0.08, 0.004), Vector3(0, 0, 0.031), face_mat, false)
 		var sm := _key_sym_mat.duplicate() as StandardMaterial3D
 		var sym := MeshInstance3D.new()
 		sym.mesh = Build.poly_mesh(Build.symbol_points(i), 0.032)

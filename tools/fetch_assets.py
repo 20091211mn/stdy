@@ -33,6 +33,8 @@ MODELS = {
     "bunsen": ["bunsen_burner"],
     "multimeter": ["retro_multimeter"],
     "stationery": ["stationery_supplies"],
+    # صندوق كهرباء قديم إضافي (زخرفي فقط، بجانب لوحة الفيوز التفاعلية) — واقعي من Poly Haven
+    "fusebox_old": ["power_box_01", "utility_box_01", "utility_box_02"],
     # الغرفة 2: المكتبة
     "armchair": ["armchair_01", "modern_arm_chair_01"],
     "bust": ["marble_bust_01"],

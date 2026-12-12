@@ -221,10 +221,13 @@ func _room2() -> void:
 	await _shot("r2_tapestry", Vector3(-4.0, 1.6, 3.3), Vector3(-7.0, 1.75, 3.3), 60.0)
 	await _shot("r2_door_in", Vector3(0.0, 1.6, 2.6), Vector3(0.0, 1.5, 5.5), 62.0)
 	# المصباح فوق البنفسجي في يد اللاعب: يكشف الرموز والوقت المخفي
+	# (في اللعب الفعلي يتطلب تصويب الشعاع فعلياً؛ هنا نفرض الكشف يدوياً لأغراض التحقق البصري فقط)
 	_game.call("_put", "uv", "p1")
+	_game.call("_debug_set_force_uv_reveal", true)
 	await _wait(1.2)
 	await _shot("r2_uv_tapestry", Vector3(-4.0, 1.6, 3.3), Vector3(-7.0, 1.75, 3.3), 60.0)
 	await _shot("r2_uv_clock", Vector3(3.6, 1.6, 3.3), Vector3(7.0, 1.75, 3.3), 60.0)
+	_game.call("_debug_set_force_uv_reveal", false)
 	_game.call("_put", "uv", "stand")
 	# بعد حل اللغز الأول: ترتفع الشبكة
 	_game.call("_put", "bseq", [0, 1, 2])

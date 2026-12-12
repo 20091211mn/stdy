@@ -52,6 +52,7 @@ var _uv_light: SpotLight3D
 var _uv_body: StaticBody3D
 var _uv_rest := Vector3(0.8, 0.839, 2.4)
 var _uv_groups: Array = []
+var _uv_text_nodes: Array = []
 var _uv_extra: Node3D
 var _mural_root: Node3D
 var _clue_root: Node3D
@@ -506,8 +507,12 @@ func _uv_changed(v: String, quiet: bool) -> void:
 	var me := "p%d" % multiplayer.get_unique_id()
 	if _uv_light:
 		_uv_light.visible = v.begins_with("p")
-	for g: Node3D in _uv_groups:
-		g.visible = v == me
+	if v != me:
+		# لم تعد تحمله أنت: أطفئ كل ما كان مكشوفاً لك شخصياً
+		for g: Node3D in _uv_groups:
+			g.visible = false
+		for t: Node3D in _uv_text_nodes:
+			t.visible = false
 	if _uv_body:
 		_uv_body.collision_layer = 2 if v == "stand" else 0
 	if hud:
@@ -516,16 +521,62 @@ func _uv_changed(v: String, quiet: bool) -> void:
 		App.sfx("pickup", -4.0)
 
 
+## أداة اختبار/لقطات فقط: تُظهر كل أدلة الأشعة فوق البنفسجية يدوياً للتحقق البصري في CI،
+## دون المساس بآلية التوجيه الفعلية التي يستخدمها اللاعب الحقيقي
+var _debug_force_uv_reveal := false
+
+
+func _debug_set_force_uv_reveal(v: bool) -> void:
+	_debug_force_uv_reveal = v
+
+
+## يكشف فقط ما تُشير إليه شعاع المصباح فعلياً (مسافة + زاوية)، وليس كل شيء عند مجرد حمله
+func _update_uv_reveal() -> void:
+	if _uv_light == null or (_uv_groups.is_empty() and _uv_text_nodes.is_empty()):
+		return
+	var me := "p%d" % multiplayer.get_unique_id()
+	if str(state["uv"]) != me:
+		return
+	if _debug_force_uv_reveal:
+		for g: Node3D in _uv_groups:
+			g.visible = true
+		for t: Node3D in _uv_text_nodes:
+			t.visible = true
+		return
+	var lp: Vector3 = _uv_light.global_transform.origin
+	var fwd: Vector3 = -_uv_light.global_transform.basis.z.normalized()
+	var rng: float = _uv_light.spot_range
+	var cos_half: float = cos(deg_to_rad(_uv_light.spot_angle))
+	for g: Node3D in _uv_groups:
+		g.visible = _uv_in_beam(g.global_transform.origin, lp, fwd, rng, cos_half)
+	for t: Node3D in _uv_text_nodes:
+		t.visible = _uv_in_beam(t.global_transform.origin, lp, fwd, rng, cos_half)
+
+
+func _uv_in_beam(target: Vector3, lp: Vector3, fwd: Vector3, rng: float, cos_half: float) -> bool:
+	var to_t := target - lp
+	var dist := to_t.length()
+	if dist < 0.05 or dist > rng:
+		return false
+	return (to_t / dist).dot(fwd) >= cos_half
+
+
 func _plates_changed(bits: int, quiet: bool) -> void:
 	for i in _plates.size():
 		var m: StandardMaterial3D = _plates[i]["ring"]
+		var halo: StandardMaterial3D = _plates[i].get("halo")
 		var on := (bits & (1 << i)) != 0
-		var target := 3.2 if on else 0.0
+		var target := 2.6 if on else 0.0
+		var halo_target := 0.75 if on else 0.0
 		if quiet:
 			m.emission_energy_multiplier = target
+			if halo:
+				halo.albedo_color.a = halo_target
 		else:
 			var was := m.emission_energy_multiplier > 1.0
 			create_tween().tween_property(m, "emission_energy_multiplier", target, 0.35)
+			if halo:
+				create_tween().tween_property(halo, "albedo_color:a", halo_target, 0.45)
 			if on != was:
 				App.sfx_at("stone", self, (_plates[i]["pos"] as Vector3), 2.0)
 
@@ -715,6 +766,7 @@ func _process(delta: float) -> void:
 	if hud:
 		hud.show_prompt(_prompt_for(_focus) if _focus != "" and not hud.is_blocking() else "")
 	_follow_items(delta)
+	_update_uv_reveal()
 	_animate(delta)
 	if multiplayer.is_server() and _spawned:
 		_host_checks(delta)
@@ -767,9 +819,14 @@ func _animate(delta: float) -> void:
 			f.scale = Vector3(0.7, 1.7 * (0.9 + 0.2 * sin(t * 9.0 + ph + f.position.x * 30.0)), 0.7)
 	for ff: MeshInstance3D in _fire_flames:
 		var bs: Vector3 = ff.get_meta("bs")
+		var bp: Vector3 = ff.get_meta("bp")
 		var fph: float = ff.get_meta("ph")
 		var wob := 0.85 + 0.25 * sin(t * 11.0 + fph) + 0.12 * sin(t * 23.0 + fph * 2.3)
 		ff.scale = Vector3(bs.x * (1.1 - 0.15 * wob), bs.y * wob * _dim, bs.z)
+		# تمايل أفقي وميل عضوي يشبه حركة اللهب الحقيقية، لا مجرد نبض عمودي
+		var sway := sin(t * 2.6 + fph) * 0.024 + sin(t * 5.3 + fph * 1.6) * 0.01
+		ff.position = Vector3(bp.x + sway, bp.y, bp.z)
+		ff.rotation.z = sin(t * 3.1 + fph) * 0.16
 	# عينا اللوحة تتبعان اللاعب
 	if local_player and not _portrait.is_empty():
 		var proot: Node3D = _portrait["root"]
@@ -1117,6 +1174,8 @@ func _scrawl(text: String, pos: Vector3, rot_deg: Vector3, size := 90, a := 0.85
 func _uv_text(text: String, pos: Vector3, rot_deg: Vector3, size := 90) -> void:
 	var l := Build.label3d(_uv_extra, text, pos, size, UV_INK, rot_deg, false, 0.0016, App.font_hand_ink)
 	l.outline_size = 0
+	l.visible = false
+	_uv_text_nodes.append(l)
 
 
 func _build_furniture() -> void:
@@ -1230,27 +1289,40 @@ func _build_furniture() -> void:
 func _build_puzzles() -> void:
 	var gold := P2.brass()
 	# --- الكتب الخمسة التفاعلية في الأرشيف
+	var brng := RandomNumberGenerator.new()
+	brng.seed = 42
 	for i in 5:
 		var bn := Node3D.new()
 		var rest := _book_base + Vector3(-0.24 + float(i) * 0.12, 0.0, 0.0)
 		bn.position = rest
 		add_child(bn)
 		var col: Color = BOOK_COLORS[i]
+		var bh := 0.355 + brng.randf_range(-0.012, 0.014)
 		var bm := StandardMaterial3D.new()
-		bm.albedo_color = col.darkened(0.25)
-		bm.roughness = 0.6
-		Build.box(bn, Vector3(0.085, 0.36, 0.26), Vector3(0, 0.18, 0.02), bm, false)
-		Build.box(bn, Vector3(0.088, 0.016, 0.002), Vector3(0, 0.33, 0.152), gold, false)
+		# جلد قديم: لون مُعتّق مختلف قليلاً لكل كتاب، بلا لمعان بلاستيكي موحّد
+		bm.albedo_color = col.darkened(0.42 + brng.randf_range(-0.05, 0.05)).lerp(Color(0.1, 0.08, 0.06), 0.25)
+		bm.roughness = 0.72 + brng.randf_range(-0.08, 0.08)
+		bm.metallic = 0.0
+		Build.box(bn, Vector3(0.085, bh, 0.26), Vector3(0, bh / 2.0, 0.02), bm, false)
+		# شرائط ذهبية علوية وسفلية، وضلوع جلدية بارزة بينها (تجليد قديم حقيقي)
+		Build.box(bn, Vector3(0.088, 0.016, 0.002), Vector3(0, bh - 0.03, 0.152), gold, false)
 		Build.box(bn, Vector3(0.088, 0.016, 0.002), Vector3(0, 0.04, 0.152), gold, false)
+		var rib_m := bm.duplicate() as StandardMaterial3D
+		rib_m.albedo_color = bm.albedo_color.lightened(0.08)
+		for rk in 3:
+			var ry := 0.1 + bh * 0.22 * float(rk)
+			Build.box(bn, Vector3(0.09, 0.014, 0.264), Vector3(0, ry, 0.0), rib_m, false)
+		# لوحة عنوان داكنة غائرة خلف الرمز الذهبي المذهّب (عمق حقيقي لا رمز طافٍ)
+		Build.box(bn, Vector3(0.082, 0.07, 0.004), Vector3(0, bh * 0.52, 0.149), Build.mat("metal_dark"), false)
 		var sym := MeshInstance3D.new()
-		sym.mesh = Build.poly_mesh(Build.symbol_points(int(BOOK_SYMBOLS[i])), 0.024)
+		sym.mesh = Build.poly_mesh(Build.symbol_points(int(BOOK_SYMBOLS[i])), 0.022)
 		var sm := StandardMaterial3D.new()
-		sm.albedo_color = Color(0.95, 0.82, 0.45)
-		sm.metallic = 0.6
-		sm.roughness = 0.4
+		sm.albedo_color = Color(0.88, 0.72, 0.38)
+		sm.metallic = 0.75
+		sm.roughness = 0.32
 		sm.cull_mode = BaseMaterial3D.CULL_DISABLED
 		sym.material_override = sm
-		sym.position = Vector3(0, 0.19, 0.1535)
+		sym.position = Vector3(0, bh * 0.52, 0.1535)
 		bn.add_child(sym)
 		Build.interact_body(bn, "book_%d" % i, Vector3(0.1, 0.38, 0.3), Vector3(0, 0.19, 0.03)).collision_layer = 2
 		_books.append(bn)
@@ -1297,11 +1369,9 @@ func _build_puzzles() -> void:
 	sea.add_child(_clue_root)
 	_clue_root.visible = false
 	_uv_groups.append(_clue_root)
-	# كتابات خفية مخيفة في أرجاء المكتبة
+	# كتابات خفية مخيفة في أرجاء المكتبة — كل واحدة تُكشف وحدها عند تصويب الشعاع عليها تحديداً
 	_uv_extra = Node3D.new()
 	add_child(_uv_extra)
-	_uv_extra.visible = false
-	_uv_groups.append(_uv_extra)
 	_uv_text("لا تثقوا بالمشرف", Vector3(-6.98, 1.5, -0.5), Vector3(0, 90, 0), 90)
 	_uv_text("هو يراكم الآن", Vector3(-6.98, 1.6, -2.2), Vector3(0, 90, 0), 80)
 	_uv_text("ساعدونا", Vector3(6.98, 1.5, -0.5), Vector3(0, -90, 0), 100)
@@ -1312,7 +1382,7 @@ func _build_puzzles() -> void:
 	for i in 2:
 		var pp: Vector3 = plate_pos[i]
 		var pd := P2.stone_plate(self, pp, 2 + i)
-		_plates.append({"ring": pd["ring"], "pos": pp + Vector3(0, 0.1, 0)})
+		_plates.append({"ring": pd["ring"], "halo": pd["halo_mat"], "pos": pp + Vector3(0, 0.1, 0)})
 		_plate_areas.append(_make_area(pp + Vector3(0, 0.8, 0), Vector3(0.9, 1.6, 0.9)))
 	if Net.solo:
 		# في اللعب الفردي: اللوح الشرقي مثقّل بكومة كتب ضخمة
@@ -1348,8 +1418,8 @@ func _refresh_clue() -> void:
 		c.queue_free()
 	var tc: Array = state["tcode"]
 	var txt := "%02d:%02d" % [int(tc[0]), int(tc[1]) * 5]
-	Build.label3d(_clue_root, "وقفت الساعة عند", Vector3(0, 0.3, 0.03), 56, UV_INK, Vector3.ZERO, false, 0.0017, App.font_hand_ink)
-	Build.label3d(_clue_root, txt, Vector3(0, -0.02, 0.03), 190, UV_INK, Vector3.ZERO, false, 0.0021, App.font_sign)
+	Build.label3d(_clue_root, "وقفت الساعة عند", Vector3(0, 0.33, 0.03), 50, UV_INK, Vector3.ZERO, false, 0.0017, App.font_hand_ink)
+	Build.label3d(_clue_root, txt, Vector3(0, -0.12, 0.03), 120, UV_INK, Vector3.ZERO, false, 0.002, App.font_bold)
 
 
 func _build_atmosphere() -> void:
