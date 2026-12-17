@@ -82,10 +82,9 @@ TJ = "https://raw.githubusercontent.com/mrdoob/three.js/0e5031993fafa522200cfee7
 RPM = "https://models.readyplayer.me/"
 CHARACTERS = {
     0: [TH + "avatarsdk.glb"],       # عمر — بلا تغيير
-    1: [
-        TH + "mpfb.glb",            # ليلى — رخصة CC0 (Blender+MPFB)، أفضل ترخيص متاح
-        TH + "avaturn.glb",         # احتياطي: النموذج الحالي
-    ],
+    # ليلى: جُرِّب mpfb.glb (رخصة CC0) لكنه تبيّن أنه شخصية افتراضية عامة من MakeHuman
+    # بقميص شعار البرنامج نفسه وملامح غير مميزة — نتيجة أسوأ بصرياً لا أفضل، فأُلغي
+    1: [TH + "avaturn.glb"],        # بلا تغيير (لم يُعثر على بديل واقعي آمن أفضل فعلياً)
     2: [
         "https://readyplayerme.github.io/visage/male.glb",  # يوسف — نموذج ذكر رسمي من Ready Player Me
         RPM + "65fa409029044c117cbd3e3c.glb",                # احتياطي: معرّف RPM مؤكَّد التوافق مع Godot
