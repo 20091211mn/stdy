@@ -1,0 +1,176 @@
+Godot Engine v4.7.2.stable.official.ed1daf0bf - https://godotengine.org
+Vulkan 1.4.354 - Forward Mobile - Using Device #0: Unknown - llvmpipe (LLVM 22.1.2, 256 bits)
+
+WARNING: Volumetric fog is only available when using the Forward+ renderer.
+     at: environment_set_volumetric_fog (servers/rendering/storage/environment_storage.cpp:458)
+     GDScript backtrace (most recent call first):
+         [0] _build_corridor (res://scripts/main_menu.gd:565)
+         [1] _build_frame (res://scripts/main_menu.gd:80)
+         [2] _ready (res://scripts/main_menu.gd:51)
+SHOT shots_out/51_menu.jpg (1560, 720) err=0
+BUILD model desk load @28648
+BUILD model desk loaded @29126
+BUILD model desk instanced @29126
+BUILD model desk done @29128
+BUILD model chair load @29128
+BUILD model chair loaded @29212
+BUILD model chair instanced @29213
+BUILD model chair done @29213
+BUILD model lamp load @29213
+BUILD model lamp loaded @29551
+BUILD model lamp instanced @29551
+BUILD model lamp done @29551
+BUILD model notepads load @29630
+BUILD model notepads loaded @29720
+BUILD model notepads instanced @29720
+BUILD model notepads done @29720
+BUILD model micro load @29721
+BUILD model micro loaded @29828
+BUILD model micro instanced @29828
+BUILD model micro done @29828
+BUILD model box load @29829
+BUILD model box loaded @29914
+BUILD model box instanced @29915
+BUILD model box done @29915
+BUILD model box load @29915
+BUILD model box loaded @29915
+BUILD model box instanced @29915
+BUILD model box done @29915
+BUILD model box load @29915
+BUILD model box loaded @29916
+BUILD model box instanced @29916
+BUILD model box done @29916
+BUILD model shelf load @29916
+BUILD model shelf loaded @29996
+BUILD model shelf instanced @29996
+BUILD model shelf done @29997
+BUILD model shelf load @29997
+BUILD model shelf loaded @29997
+BUILD model shelf instanced @29997
+BUILD model shelf done @29997
+BUILD model plant load @29997
+BUILD model plant loaded @30261
+BUILD model plant instanced @30261
+BUILD model plant done @30262
+BUILD model plant load @30262
+BUILD model plant loaded @30262
+BUILD model plant instanced @30262
+BUILD model plant done @30262
+BUILD model plant load @30262
+BUILD model plant loaded @30263
+BUILD model plant instanced @30263
+BUILD model plant done @30264
+BUILD model plant load @30264
+BUILD model plant loaded @30265
+BUILD model plant instanced @30265
+BUILD model plant done @30265
+BUILD model desk load @30274
+BUILD model desk loaded @30275
+BUILD model desk instanced @30275
+BUILD model desk done @30275
+BUILD model chair load @30275
+BUILD model chair loaded @30275
+BUILD model chair instanced @30275
+BUILD model chair done @30276
+BUILD model bunsen load @30279
+BUILD model bunsen loaded @30387
+BUILD model bunsen instanced @30387
+BUILD model bunsen done @30387
+BUILD model multimeter load @30388
+BUILD model multimeter loaded @30654
+BUILD model multimeter instanced @30654
+BUILD model multimeter done @30654
+BUILD model notepads load @30655
+BUILD model notepads loaded @30655
+BUILD model notepads instanced @30655
+BUILD model notepads done @30655
+BUILD model stationery load @30655
+BUILD model stationery loaded @30741
+BUILD model stationery instanced @30741
+BUILD model stationery done @30741
+BUILD model trash load @30776
+BUILD model trash loaded @31047
+BUILD model trash instanced @31047
+BUILD model trash done @31048
+BUILD model extinguisher load @31048
+BUILD model extinguisher loaded @31355
+BUILD model extinguisher instanced @31355
+BUILD model extinguisher done @31355
+BUILD model cart load @31355
+BUILD model cart loaded @31438
+BUILD model cart instanced @31438
+BUILD model cart done @31439
+BUILD model box load @31439
+BUILD model box loaded @31439
+BUILD model box instanced @31439
+BUILD model box done @31439
+BUILD model box load @31440
+BUILD model box loaded @31440
+BUILD model box instanced @31440
+BUILD model box done @31440
+BUILD model fusebox_old load @31462
+BUILD model fusebox_old loaded @31566
+BUILD model fusebox_old instanced @31566
+BUILD model fusebox_old done @31566
+R2 env+room 98
+R2 secret+shelves 228
+BUILD model teaset load @82974
+BUILD model teaset loaded @83186
+BUILD model teaset instanced @83186
+BUILD model teaset done @83186
+BUILD model magnifier load @83186
+BUILD model magnifier loaded @83292
+BUILD model magnifier instanced @83292
+BUILD model magnifier done @83292
+BUILD model encyclopedia load @83292
+BUILD model encyclopedia loaded @83424
+BUILD model encyclopedia instanced @83425
+BUILD model encyclopedia done @83425
+BUILD model armchair load @83498
+BUILD model armchair loaded @83602
+BUILD model armchair instanced @83603
+BUILD model armchair done @83614
+BUILD model armchair load @83614
+BUILD model armchair loaded @83614
+BUILD model armchair instanced @83614
+BUILD model armchair done @83615
+BUILD model trunk load @83615
+BUILD model trunk loaded @83744
+BUILD model trunk instanced @83744
+BUILD model trunk done @83744
+BUILD model bust load @83745
+BUILD model bust loaded @83897
+BUILD model bust instanced @83898
+BUILD model bust done @83898
+R2 furniture 1205
+R2 puzzles 1241
+R2 furniture+puzzles+atmosphere 1256
+R2 players spawned
+R2WAIT 0 frames=114 ms=26776 scene=Room2
+R2WAIT 1 frames=129 ms=34596 scene=Room2
+R2WAIT 2 frames=144 ms=40694 scene=Room2
+SHOT shots_out/52_r2_player_view.jpg (1560, 720) err=0
+SHOT shots_out/53_r2_hall.jpg (1560, 720) err=0
+SHOT shots_out/54_r2_table.jpg (1560, 720) err=0
+SHOT shots_out/55_r2_table_far.jpg (1560, 720) err=0
+SHOT shots_out/56_r2_grille.jpg (1560, 720) err=0
+SHOT shots_out/57_r2_archive.jpg (1560, 720) err=0
+SHOT shots_out/58_r2_clock.jpg (1560, 720) err=0
+SHOT shots_out/59_r2_fireplace.jpg (1560, 720) err=0
+SHOT shots_out/60_r2_books.jpg (1560, 720) err=0
+SHOT shots_out/61_r2_window_moon.jpg (1560, 720) err=0
+SHOT shots_out/62_r2_tapestry.jpg (1560, 720) err=0
+SHOT shots_out/63_r2_door_in.jpg (1560, 720) err=0
+SHOT shots_out/64_r2_uv_tapestry.jpg (1560, 720) err=0
+SHOT shots_out/65_r2_uv_clock.jpg (1560, 720) err=0
+SHOT shots_out/66_r2_books_pulled.jpg (1560, 720) err=0
+SHOT shots_out/67_r2_gate_open.jpg (1560, 720) err=0
+SHOT shots_out/68_r2_plate.jpg (1560, 720) err=0
+SHOT shots_out/69_r2_case_open.jpg (1560, 720) err=0
+SHOT shots_out/70_r2_clock_open.jpg (1560, 720) err=0
+SHOT shots_out/71_r2_secret_open.jpg (1560, 720) err=0
+SHOT shots_out/72_r2_corridor.jpg (1560, 720) err=0
+SHOT shots_out/73_r2_end.jpg (1560, 720) err=0
+SHOTS DONE 73
+WARNING: 1 ObjectDB instance was leaked at exit (run with `--verbose` for details).
+   at: cleanup (core/object/object.cpp:2536)
