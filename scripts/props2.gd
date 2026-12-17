@@ -418,12 +418,22 @@ static func candelabra(parent: Node3D, pos: Vector3, arms := 3) -> Dictionary:
 	var span := float(arms - 1) * 0.11
 	Build.cyl(n, 0.007, span + 0.02, Vector3(0, 0.36, 0), br, Vector3(0, 0, 90), false, 8)
 	var flames: Array = []
+	var wrng := RandomNumberGenerator.new()
+	wrng.seed = 909
 	for k in arms:
 		var x := (float(k) - float(arms - 1) / 2.0) * 0.11
 		Build.cyl(n, 0.018, 0.012, Vector3(x, 0.366, 0), br, Vector3.ZERO, false, 10)
 		var ch := 0.08 + 0.025 * float(k % 2)
 		Build.cyl(n, 0.011, ch, Vector3(x, 0.372 + ch / 2.0, 0), wax, Vector3.ZERO, false, 10)
+		# قطرات شمع ذائب متجمّدة على جانب الشمعة — تفصيل واقعي يكسر الملاسة المثالية
+		for d in wrng.randi_range(2, 3):
+			var da := wrng.randf_range(0.0, TAU)
+			var dh := wrng.randf_range(ch * 0.25, ch * 0.75)
+			Build.cyl(n, 0.0035, dh, Vector3(x + cos(da) * 0.011, 0.372 + ch - dh / 2.0 - wrng.randf_range(0.0, 0.015), sin(da) * 0.011),
+				wax, Vector3.ZERO, false, 5)
 		flames.append(_flame(n, Vector3(x, 0.372 + ch + 0.016, 0)))
+	# بركة شمع صغيرة سالت فوق القاعدة النحاسية حول الذراع الوسطى
+	Build.cyl(n, 0.065, 0.004, Vector3(0, 0.0255, 0), wax, Vector3.ZERO, false, 14)
 	var light := _candle_light(n, Vector3(0, 0.55, 0), 0.9, 4.8)
 	return {"node": n, "light": light, "flames": flames}
 
@@ -859,16 +869,56 @@ static func portrait_texture() -> ImageTexture:
 	return tex
 
 
+## يحاول استخدام لوحة حقيقية (مُنزَّلة أثناء البناء من Wikimedia Commons: "Malle Babbe"
+## لفرانس هالس، ملك عام) بدل النسيج المُولَّد برمجياً؛ القصّ يتم عبر إزاحة/تحجيم UV على
+## بطاقة الخامة فقط (بلا أي قراءة لبكسلات الصورة) حتى يعمل حتى لو كانت الخامة مضغوطة GPU
+## في النسخة المُصدَّرة. يعيد {mat, eye_y} أو قاموساً فارغاً إن تعذّر تحميلها.
+static func _real_portrait(target_ratio: float) -> Dictionary:
+	if _c.has("real_portrait"):
+		return _c["real_portrait"]
+	var result := {}
+	var path := "res://assets/ph/portrait/portrait.jpg"
+	if ResourceLoader.exists(path):
+		var tex2d := load(path) as Texture2D
+		if tex2d != null and tex2d.get_width() > 32 and tex2d.get_height() > 32:
+			var sw := float(tex2d.get_width())
+			var sh := float(tex2d.get_height())
+			var frac_h := 1.0
+			var frac_v := 1.0
+			if sh >= sw * target_ratio:
+				frac_v = (sw * target_ratio) / sh
+			else:
+				frac_h = (sh / target_ratio) / sw
+			var canvas := StandardMaterial3D.new()
+			canvas.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+			canvas.albedo_texture = tex2d
+			canvas.uv1_scale = Vector3(frac_h, frac_v, 1.0)
+			canvas.uv1_offset = Vector3((1.0 - frac_h) * 0.5, 0.0, 0.0)
+			# تغميق/تبريد خفيف يوحّد اللوحة مع إضاءة المكتبة الباهتة (ضرب لوني فقط، بلا تظليل)
+			canvas.albedo_color = Color(0.72, 0.7, 0.64)
+			# تقدير موضع الوجه تقريبياً (أعلى اللوحة) — تقدير هندسي قابل للتعديل لاحقاً
+			result = {"mat": canvas, "eye_y": 0.27}
+	_c["real_portrait"] = result
+	return result
+
+
 ## لوحة شخصية بإطار مذهّب؛ بؤبؤا العينين يتحرّكان لتتبّع اللاعب. يعيد {root, pupils}
 static func portrait(parent: Node3D, pos: Vector3, yaw_deg: float, w := 0.9) -> Dictionary:
 	var n := _node(parent, pos, Vector3(0, yaw_deg, 0))
 	var h := w * 1.3
 	var gold := _m(Color(0.62, 0.46, 0.18), 0.4, 0.6)
-	# غير مُظلَّلة لإظهار تفاصيل الوجه كما رُسمت تماماً بلا اعتماد على إضاءة المشهد
-	# المظلمة أو توهّج قد يحرق التفاصيل (bloom) — نتيجة أكثر ثباتاً وواقعية لوحة مضاءة بوضوح
-	var canvas := StandardMaterial3D.new()
-	canvas.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	canvas.albedo_texture = portrait_texture()
+	var real := _real_portrait(h / w)
+	var canvas: StandardMaterial3D
+	var eye_fy := 0.345
+	if not real.is_empty():
+		canvas = real["mat"]
+		eye_fy = real["eye_y"]
+	else:
+		# غير مُظلَّلة لإظهار تفاصيل الوجه كما رُسمت تماماً بلا اعتماد على إضاءة المشهد
+		# المظلمة أو توهّج قد يحرق التفاصيل (bloom) — نتيجة أكثر ثباتاً وواقعية لوحة مضاءة بوضوح
+		canvas = StandardMaterial3D.new()
+		canvas.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		canvas.albedo_texture = portrait_texture()
 	# لوحة اللوحة الفعلية: Quad مسطح وليس صندوقاً رقيقاً — تغليف BoxMesh لصندوق رفيع جداً
 	# (عمق 0.02م مقابل عرض/ارتفاع ~1م) ينتج خريطة UV غير متناسبة تُظهر التكستشر كأسود تماماً.
 	var canvas_q := QuadMesh.new()
@@ -894,7 +944,7 @@ static func portrait(parent: Node3D, pos: Vector3, yaw_deg: float, w := 0.9) -> 
 		var mi := MeshInstance3D.new()
 		mi.mesh = q
 		mi.material_override = pm
-		mi.position = Vector3((float(ex) - 0.5) * w, (0.5 - 0.345) * h, 0.0215)
+		mi.position = Vector3((float(ex) - 0.5) * w, (0.5 - eye_fy) * h, 0.0215)
 		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		n.add_child(mi)
 		pupils.append(mi)
@@ -920,8 +970,19 @@ static func tapestry(parent: Node3D, pos: Vector3, yaw_deg: float) -> Dictionary
 		Build.cyl(n, 0.2, 0.012, Vector3(x, 0.0, 0.036), gold, Vector3(90, 0, 0), false, 28)
 		Build.cyl(n, 0.17, 0.014, Vector3(x, 0.0, 0.038), dark, Vector3(90, 0, 0), false, 28)
 		slots.append(Vector3(x, 0.0, 0.048))
+	var frng := RandomNumberGenerator.new()
+	frng.seed = 515
 	for i in 18:
-		Build.box(n, Vector3(0.012, 0.09, 0.004), Vector3(-1.2 + float(i) * 0.141, -0.7, 0.02), gold, false)
+		var fx := -1.2 + float(i) * 0.141
+		# شراشيب مهترئة متدلّية بأطوال غير منتظمة بدل أعمدة ذهبية صلبة متطابقة
+		var flen := 0.09 + frng.randf_range(-0.02, 0.03)
+		Build.cyl(n, 0.006, flen, Vector3(fx, -0.625 - flen / 2.0, 0.015), gold, Vector3(0, 0, frng.randf_range(-4, 4)), false, 5)
+	# بقع تآكل/ثقوب عثّة داكنة صغيرة متناثرة على القماش
+	var moth := _m(Color(0.04, 0.015, 0.02), 0.85)
+	for i in 9:
+		Build.cyl(n, frng.randf_range(0.006, 0.016), 0.006, Vector3(frng.randf_range(-1.2, 1.2), frng.randf_range(-0.55, 0.55), 0.031),
+			moth, Vector3(90, 0, 0), false, 8)
+	Build.stain(n, Vector3(frng.randf_range(-0.6, 0.6), -0.25, 0.032), Vector2(0.9, 1.0), Vector3.ZERO, Color(0.02, 0.01, 0.01, 0.3))
 	return {"root": n, "slots": slots}
 
 
@@ -961,8 +1022,25 @@ static func reading_table(parent: Node3D, pos: Vector3, w: float, d: float) -> D
 		for sz in [-1.0, 1.0]:
 			Build.box(n, Vector3(0.1, top - 0.06, 0.1), Vector3(sx * (w / 2.0 - 0.1), (top - 0.06) / 2.0, sz * (d / 2.0 - 0.1)), wood, false)
 			Build.sphere(n, 0.05, Vector3(sx * (w / 2.0 - 0.1), 0.22, sz * (d / 2.0 - 0.1)), wood)
-	# سطح جلدي أخضر
-	Build.box(n, Vector3(w - 0.3, 0.004, d - 0.3), Vector3(0, top + 0.002, 0), _m(Color(0.07, 0.2, 0.12), 0.7), false)
+	# سطح جلدي أخضر مع إطار محفور ذهبي (توشيح) وتآكل/خدوش استخدام واقعية
+	var leather := _m(Color(0.07, 0.2, 0.12), 0.75)
+	Build.box(n, Vector3(w - 0.3, 0.004, d - 0.3), Vector3(0, top + 0.002, 0), leather, false)
+	var gold_trim := _m(Color(0.55, 0.42, 0.16), 0.4, 0.55)
+	var bw := 0.025
+	for sx in [-1.0, 1.0]:
+		Build.box(n, Vector3(bw, 0.0045, d - 0.34), Vector3(sx * (w / 2.0 - 0.17), top + 0.0025, 0), gold_trim, false)
+	for sz in [-1.0, 1.0]:
+		Build.box(n, Vector3(w - 0.34, 0.0045, bw), Vector3(0, top + 0.0025, sz * (d / 2.0 - 0.17)), gold_trim, false)
+	var trng := RandomNumberGenerator.new()
+	trng.seed = 646
+	for k in 5:
+		Build.stain(n, Vector3(trng.randf_range(-(w - 0.6) / 2.0, (w - 0.6) / 2.0), top + 0.0035, trng.randf_range(-(d - 0.6) / 2.0, (d - 0.6) / 2.0)),
+			Vector2(trng.randf_range(0.1, 0.3), trng.randf_range(0.08, 0.22)), Vector3(-90, 0, trng.randf_range(0, 360)),
+			Color(0.03, 0.02, 0.01, 0.3))
+	for sx in [-1.0, 1.0]:
+		for sz in [-1.0, 1.0]:
+			Build.stain(n, Vector3(sx * (w / 2.0 - 0.22), top + 0.0035, sz * (d / 2.0 - 0.22)), Vector2(0.16, 0.14),
+				Vector3(-90, 0, 0), Color(0.25, 0.22, 0.12, 0.25))
 	solid(n, Vector3(w, top, d), Vector3(0, top / 2.0, 0))
 	return {"root": n, "top": top}
 

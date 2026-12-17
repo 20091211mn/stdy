@@ -376,6 +376,14 @@ func _build_avatar_scene(vp: SubViewport) -> void:
 	env.ambient_light_color = Color(0.42, 0.46, 0.55)
 	env.ambient_light_energy = 0.55
 	env.tonemap_mode = Environment.TONE_MAPPER_AGX
+	# نفس درجة الألوان والتوهج المستخدمة في ردهة القائمة، حتى تتطابق أجواء معاينة الشخصية
+	# مع بقية اللعبة بدل أن تبدو "نظيفة" ومعزولة عن الطابع المرعب العام
+	env.glow_enabled = true
+	env.glow_intensity = 0.55
+	env.glow_hdr_threshold = 1.0
+	env.adjustment_enabled = true
+	env.adjustment_saturation = 0.72
+	env.adjustment_contrast = 1.12
 	var we := WorldEnvironment.new()
 	we.environment = env
 	_avatar_root.add_child(we)
