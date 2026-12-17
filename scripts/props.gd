@@ -355,6 +355,25 @@ static func lever_panel(parent: Node3D, tag: String) -> Dictionary:
 	# لافتة اسم الرافعة
 	sign_plate(parent, tag, Vector3(0, -0.305, D - 0.004), Vector2(0.27, 0.065), Color(0.34, 0.05, 0.04),
 		Color(0.94, 0.9, 0.84), 44)
+	# تقادم واقعي: صدأ متسرّب من البراغي والحواف، وبقعة اتساخ عامة، وخدوش على المقبض
+	# (نفس أسلوب تآكل الأبواب، بذرة ثابتة مشتقة من اسم اللافتة حتى تختلف كل رافعة قليلاً)
+	var wrng := RandomNumberGenerator.new()
+	wrng.seed = hash(tag)
+	var rust := _mat(Color(0.33, 0.15, 0.06), 0.92, 0.0)
+	for k in 5:
+		var rx := wrng.randf_range(-W / 2.0 + 0.02, W / 2.0 - 0.02)
+		var ry := wrng.randf_range(-H / 2.0 + 0.03, H / 2.0 - 0.06)
+		Build.box(parent, Vector3(wrng.randf_range(0.01, 0.028), wrng.randf_range(0.015, 0.05), 0.0025),
+			Vector3(rx, ry, D + 0.0015), rust, false, Vector3(0, 0, wrng.randf_range(-20, 20)))
+	Build.stain(parent, Vector3(0, -H * 0.22, D + 0.002), Vector2(W * 0.85, H * 0.4), Vector3.ZERO,
+		Color(0.03, 0.025, 0.018, 0.38))
+	# خدوش وتلميع باهت على المقبض الكرومي (ليس جديداً لامعاً تماماً)
+	for k in 4:
+		var sa := wrng.randf_range(0.0, TAU)
+		var sy := wrng.randf_range(-0.03, 0.09)
+		Build.box(pivot, Vector3(0.003, wrng.randf_range(0.012, 0.03), 0.0018),
+			Vector3(cos(sa) * 0.015, 0.0425 + sy, 0.0165), _mat(Color(0.5, 0.5, 0.52), 0.75, 0.3), false,
+			Vector3(0, 0, rad_to_deg(sa)))
 	return {"pivot": pivot, "lamp": lamp}
 
 
